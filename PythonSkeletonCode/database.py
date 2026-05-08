@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 import psycopg2
+import os
+from dotenv import load_dotenv
+
+# load the env file
+load_dotenv()
 
 #####################################################
 ##  Database Connection
@@ -10,10 +15,9 @@ Connect to the database using the connection string
 '''
 def openConnection():
     # connection parameters - ENTER YOUR LOGIN AND PASSWORD HERE
-
-    myHost = ""
-    userid = ""
-    passwd = ""
+    myHost = os.getenv("DB_HOST")
+    userid = os.getenv("DB_USER")
+    passwd = os.getenv("DB_PASS")
     
     # Create a connection to the database
     conn = None
@@ -56,12 +60,52 @@ def findTrials(keyword, search_by_username=False):
     
 """
     Adds a new trial participation record to the database.
+    Insert the participation; enforce “one event per day per athlete” ; enforce “one
+    participation per trial”. Reject invalid input.
+    Users may add a new trial participation by clicking on the Add Trial tab. In the New Trial
+    Participation page, they must enter details and then click Add Trial Participation (Figure 5). A new
+    participation is created with status scheduled
+        • Athlete Username: A valid athlete identifier from the database. (case insensitive)
+        • Official Username: A valid official identifier from the database. (case insensitive)
+        • Trial Name: The trial name. The system will verify if this specific trial event already exists for
+        the selected date in the database; if it does not, a new trial event record would be created.
+        • Date: The scheduled date of the trial. An athlete can only sign up for one event per day
+        (enforce this).
 """
 def addTrialParticipation(athlete_username, trial_name, trial_date, official_username):
-    return False
-
+    try:
+        conn = openConnection()
+        curs = conn.cursor()
+        curs.callproc('AddTrialParticipation', [athlete_username, trial_name, trial_date, official_username])
+        output = curs.fetchone()
+        print(output[0])
+        curs.close()
+        conn.close()
+    except psycopg2.Error as e:
+        print("Problem adding trials to database:")
+        print(e.pgerror)
+        print(e.pgcode)
+    
 """
     Updates a trial participation record in the database.
+    Update performance/outcome; enforce single winner per trial. Reject invalid input.
+    Users can update a trial record by modifying the data in the trial details screen (Figure 6), by clicking on
+    Update Trial. A trial result cannot be recorded with a future date/time (from today’s date).
+        • Is Winner: Mark winner (if applicable). A trial can only be won by a single athlete; enforce
+        this.
+        • Official Username: A valid official identifier from the database. (case insensitive).
+        • Performance Note: A quick record of observations the official noted down about the athlete.
 """
-def updateTrialParticipation(trial_id, athlete_usernmae, is_winner, officials_update, performance_note):
-    return False
+def updateTrialParticipation(trial_id, athlete_username, is_winner, officials_update, performance_note):
+    try:
+        conn = openConnection()
+        curs = conn.cursor()
+        curs.callproc('UpdateTrialParticipation', [trial_id, athlete_username, is_winner, officials_update, performance_note])
+        output = curs.fetchone()
+        print(output[0])
+        curs.close()
+        conn.close()
+    except psycopg2.Error as e:
+        print("Problem updating trials to database:")
+        print(e.pgerror)
+        print(e.pgcode)
