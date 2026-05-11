@@ -71,6 +71,8 @@ def getAthleteTrialsSummary():
     # todo: 
     # 1. whether athlete is professional or amateur
     # 2. trial winner
+    # 3. maybe other i missed out on
+    # 4. better query practices. refer to lecture 7.
     query = """
     SELECT 
         a.ATHLETE_ID,
