@@ -46,8 +46,6 @@ def checkLogin(login, password):
     conn = openConnection()
     cursor = conn.cursor()
 
-    # todo: 
-    # better security. refer to lecture 7
     cursor.execute("""
         SELECT *
         FROM OFFICIAL
