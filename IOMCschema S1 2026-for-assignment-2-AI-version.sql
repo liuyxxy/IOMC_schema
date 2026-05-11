@@ -503,8 +503,6 @@ VALUES
 
 END;
 
-SELECT * FROM ATHLETE;
-
 -- 1. BREAK IsA TOTAL PARTICIPATION -- Athlete inserted but NOT added to Amateur or Professional ------------------------------------------------------------ 
 BEGIN;
 
