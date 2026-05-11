@@ -184,7 +184,7 @@ FOR EACH ROW
 EXECUTE FUNCTION enforce_minimum_medical_package_limits();
 
 -- Check constraint to enforce "each professional may have up to 5 medical packages." WE USE STORED PROCEDURES.
-DROP FUNCTION limit_medical_packages() CASCADE;
+DROP FUNCTION IF EXISTS limit_medical_packages() CASCADE;
 CREATE OR REPLACE FUNCTION limit_medical_packages()
 RETURNS BOOLEAN
 LANGUAGE plpgsql AS $$
@@ -321,6 +321,8 @@ CREATE CONSTRAINT TRIGGER TOTAL_DISJOINT_PARTICIPATION_ISA
 AFTER INSERT ON AMATEUR DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION CHECK_ATHLETEISA ();
 
+
+-- ai version of adding trial participation
 CREATE OR REPLACE PROCEDURE AddTrialParticipation(
     p_athlete_username VARCHAR,
     p_trial_name VARCHAR,
@@ -371,6 +373,47 @@ BEGIN
     VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled');
 END;
 $$ LANGUAGE plpgsql;
+
+-- ai version of updating trial participation
+CREATE OR REPLACE PROCEDURE UpdateTrialParticipation(
+    p_trial_id INT,
+    p_athlete_username VARCHAR,
+    p_is_winner BOOLEAN,
+    p_official_username VARCHAR,
+    p_performance_note TEXT
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_athlete_id INT;
+    v_official_id INT;
+BEGIN
+    SELECT ATHLETE_ID INTO v_athlete_id 
+    FROM ATHLETE WHERE LOWER(USERNAME) = LOWER(p_athlete_username);
+    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid athlete username'; END IF;
+
+    SELECT OFFICIAL_ID INTO v_official_id 
+    FROM OFFICIAL WHERE LOWER(USERNAME) = LOWER(p_official_username);
+    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid official username'; END IF;
+
+    -- Enforce: only one winner per trial
+    IF p_is_winner = TRUE AND EXISTS (
+        SELECT 1 FROM PARTICIPATION 
+        WHERE TRIAL_ID = p_trial_id AND IS_WINNER = TRUE 
+        AND ATHLETE_ID != v_athlete_id
+    ) THEN
+        RAISE EXCEPTION 'This trial already has a winner';
+    END IF;
+
+    UPDATE PARTICIPATION
+    SET IS_WINNER = p_is_winner,
+        PERFORMANCE_NOTE = p_performance_note,
+        STATUS = 'completed'
+    WHERE TRIAL_ID = p_trial_id AND ATHLETE_ID = v_athlete_id;
+
+    -- Update official if changed
+    UPDATE OVERSEES SET OFFICIAL_ID = v_official_id WHERE TRIAL_ID = p_trial_id;
+END;
+$$;
 
 -- ============================ -- 1. ATHLETES -- ============================ 
 BEGIN;
