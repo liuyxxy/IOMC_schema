@@ -3,7 +3,11 @@ import psycopg2
 import os
 from dotenv import load_dotenv
 
-# load the env file
+# load the env file for your host/userid/password. REMOVE BEFORE SUBMISSION
+# to use this, add .env to the PythonSkeletonCode folder. contents should be:
+# DB_HOST=YOURHOST
+# DB_USER=YOURUSER
+# DB_PASS=YOURPASSWORD
 load_dotenv()
 
 #####################################################
@@ -21,6 +25,7 @@ def openConnection():
     
     # Create a connection to the database
     conn = None
+
     try:
         # Parses the config file and connects using the connect string
         conn = psycopg2.connect(database=userid,
@@ -38,13 +43,86 @@ def openConnection():
     Checks the login credentials for an official user
 """
 def checkLogin(login, password):
-    return ['jdoe', 'John', 'Doe']
+    conn = openConnection()
+    cursor = conn.cursor()
 
+    # todo: 
+    # better security. refer to lecture 7
+    cursor.execute("""
+        SELECT *
+        FROM OFFICIAL
+        WHERE LOWER(username) = LOWER(%s)
+        AND password = %s
+    """, (login, password))
+
+    result = cursor.fetchone()
+
+    cursor.close()
+    conn.close()
+
+    return result
 """
     Retrieves a summary of each athlete's trials, including scheduled and completed trials, wins, equipment, sponsorship, and most recent trial date.
 """
 def getAthleteTrialsSummary():
-    return None
+    conn = openConnection()
+    cursor = conn.cursor()
+
+    # todo: 
+    # 1. whether athlete is professional or amateur
+    # 2. trial winner
+    query = """
+    SELECT 
+        a.ATHLETE_ID,
+        a.FIRSTNAME,
+        a.LASTNAME,
+        a.NATIONALITY,
+
+        COUNT(DISTINCT CASE 
+            WHEN t.TRIAL_DATE > CURRENT_DATE THEN t.TRIAL_ID 
+        END) AS trials_scheduled,
+
+        COUNT(DISTINCT CASE 
+            WHEN t.TRIAL_DATE <= CURRENT_DATE THEN t.TRIAL_ID 
+        END) AS trials_completed,
+
+        COUNT(DISTINCT CASE 
+            WHEN e.CONDITION_STATUS IN ('good', 'very good', 'excellent') 
+            THEN e.AID 
+        END) AS eligible_equipment,
+
+        COALESCE(SUM(DISTINCT s.AMOUNT), 0) AS total_sponsorship,
+
+        MAX(t.TRIAL_DATE) AS last_trial_date
+
+    FROM athlete a
+    LEFT JOIN PARTICIPATION tp 
+        ON a.ATHLETE_ID = tp.ATHLETE_ID
+    LEFT JOIN TRIALS t 
+        ON tp.TRIAL_ID = t.TRIAL_ID
+    LEFT JOIN EQUIPMENT e 
+        ON a.ATHLETE_ID = e.AID
+    LEFT JOIN SPONSORSHIP_PAYMENT s 
+        ON a.ATHLETE_ID = s.ATHLETE_ID
+
+    GROUP BY 
+        a.ATHLETE_ID,
+        a.FIRSTNAME,
+        a.LASTNAME,
+        a.NATIONALITY
+
+    ORDER BY 
+        a.LASTNAME ASC, 
+        a.FIRSTNAME ASC;
+    """
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return results
 
 """
     Search for trials.

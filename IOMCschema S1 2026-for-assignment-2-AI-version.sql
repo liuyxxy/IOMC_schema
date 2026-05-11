@@ -11,7 +11,7 @@ DROP TABLE IF EXISTS TRAVEL_STIPEND CASCADE;
 
 DROP TABLE IF EXISTS MEDICAL_PACKAGE CASCADE;
 
-DROP TABLE IF EXISTS MEDICAL_PACKAGES CASCADE;
+--DROP TABLE IF EXISTS MEDICAL_PACKAGES CASCADE;
 
 DROP TABLE IF EXISTS TRIALS CASCADE;
 
@@ -44,7 +44,6 @@ CREATE TABLE ATHLETE (
 	UNIQUE (ATHLETE_ID, TSDATE),
 	BIO TEXT
 );
-ALTER TABLE ATHLETE ADD COLUMN USERNAME VARCHAR(50) UNIQUE;
 
 -- Multi-valued attribute for Images
 CREATE TABLE ATHLETE_IMAGES (
@@ -79,35 +78,36 @@ ADD CONSTRAINT TSFK FOREIGN KEY (ATHLETE_ID, TSDATE) REFERENCES TRAVEL_STIPEND (
 -- Officials and Trials
 CREATE TABLE OFFICIAL (
 	OFFICIAL_ID INT PRIMARY KEY,
+	USERNAME      VARCHAR(50) UNIQUE NOT NULL,   -- ADD THIS
+    PASSWORD      VARCHAR(100) NOT NULL,          -- ADD THIS
 	NAME VARCHAR(100),
 	EMAIL VARCHAR(100) UNIQUE,
 	MOBILE VARCHAR(20),
 	SPECIALTY VARCHAR(50),
 	PERFORMANCE TEXT
 );
-ALTER TABLE OFFICIAL ADD COLUMN USERNAME VARCHAR(50) UNIQUE;
 
 CREATE TABLE TRIALS (
 	TRIAL_ID INT PRIMARY KEY,
+	TRIAL_NAME VARCHAR(100) NOT NULL,   -- ADD THIS
 	TRIAL_TIME TIME NOT NULL,
 	TRIAL_DATE DATE NOT NULL,
 	PERFORMANCE_DATA TEXT NOT NULL
 );
-ALTER TABLE TRIALS ADD COLUMN TRIAL_NAME VARCHAR(100);
 
 -- Many-to-Many: Athletes participate in Trials but at most one trials per athlete on any single day
 CREATE TABLE PARTICIPATION (
 	ATHLETE_ID INT REFERENCES ATHLETE (ATHLETE_ID),
 	DATE DATE,
 	TRIAL_ID INT,
+	STATUS           VARCHAR(20) DEFAULT 'scheduled'   -- ADD THIS ('scheduled' or 'completed')
+                     CHECK (STATUS IN ('scheduled', 'completed')),
+    IS_WINNER        BOOLEAN DEFAULT FALSE,             -- ADD THIS
+    PERFORMANCE_NOTE TEXT,                              -- ADD THIS
 	FOREIGN KEY (TRIAL_ID) REFERENCES TRIALS (TRIAL_ID),
 	PRIMARY KEY (ATHLETE_ID, TRIAL_ID), -- fix
 	UNIQUE (ATHLETE_ID, DATE) -- fix constraint for one trials per athlete on any single day
 );
-ALTER TABLE PARTICIPATION 
-  ADD COLUMN STATUS VARCHAR(20) DEFAULT 'scheduled',
-  ADD COLUMN IS_WINNER BOOLEAN DEFAULT FALSE,
-  ADD COLUMN PERFORMANCE_NOTE TEXT;
 
 -- Many-to-Many: Officials participate in Trials
 CREATE TABLE OVERSEES (
@@ -184,7 +184,7 @@ FOR EACH ROW
 EXECUTE FUNCTION enforce_minimum_medical_package_limits();
 
 -- Check constraint to enforce "each professional may have up to 5 medical packages." WE USE STORED PROCEDURES.
-DROP FUNCTION IF EXISTS limit_medical_packages() CASCADE;
+DROP FUNCTION limit_medical_packages() CASCADE;
 CREATE OR REPLACE FUNCTION limit_medical_packages()
 RETURNS BOOLEAN
 LANGUAGE plpgsql AS $$
@@ -321,100 +321,6 @@ CREATE CONSTRAINT TRIGGER TOTAL_DISJOINT_PARTICIPATION_ISA
 AFTER INSERT ON AMATEUR DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION CHECK_ATHLETEISA ();
 
-
--- ai version of adding trial participation
-CREATE OR REPLACE PROCEDURE AddTrialParticipation(
-    p_athlete_username VARCHAR,
-    p_trial_name VARCHAR,
-    p_trial_date DATE,
-    p_official_username VARCHAR
-)
-LANGUAGE plpgsql AS $$
-DECLARE
-    v_athlete_id INT;
-    v_official_id INT;
-    v_trial_id INT;
-BEGIN
-    -- Look up athlete by username (case-insensitive)
-    SELECT ATHLETE_ID INTO v_athlete_id 
-    FROM ATHLETE WHERE LOWER(USERNAME) = LOWER(p_athlete_username);
-    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid athlete username'; END IF;
-
-    -- Look up official by username (case-insensitive)
-    SELECT OFFICIAL_ID INTO v_official_id 
-    FROM OFFICIAL WHERE LOWER(USERNAME) = LOWER(p_official_username);
-    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid official username'; END IF;
-
-    -- Enforce: one event per day per athlete
-    IF EXISTS (SELECT 1 FROM PARTICIPATION 
-               WHERE ATHLETE_ID = v_athlete_id AND DATE = p_trial_date) THEN
-        RAISE EXCEPTION 'Athlete already has a trial on this date';
-    END IF;
-
-    -- Check if trial event exists for that date, create if not
-    SELECT TRIAL_ID INTO v_trial_id 
-    FROM TRIALS WHERE LOWER(TRIAL_NAME) = LOWER(p_trial_name) AND TRIAL_DATE = p_trial_date;
-    
-    IF NOT FOUND THEN
-        INSERT INTO TRIALS (TRIAL_ID, TRIAL_NAME, TRIAL_DATE, TRIAL_TIME, PERFORMANCE_DATA)
-        VALUES (nextval('trials_id_seq'), p_trial_name, p_trial_date, '00:00', '')
-        RETURNING TRIAL_ID INTO v_trial_id;
-        
-        INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID) VALUES (v_official_id, v_trial_id);
-    END IF;
-
-    -- Enforce: one participation per trial per athlete
-    IF EXISTS (SELECT 1 FROM PARTICIPATION 
-               WHERE ATHLETE_ID = v_athlete_id AND TRIAL_ID = v_trial_id) THEN
-        RAISE EXCEPTION 'Athlete already participating in this trial';
-    END IF;
-
-    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS)
-    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled');
-END;
-$$ LANGUAGE plpgsql;
-
--- ai version of updating trial participation
-CREATE OR REPLACE PROCEDURE UpdateTrialParticipation(
-    p_trial_id INT,
-    p_athlete_username VARCHAR,
-    p_is_winner BOOLEAN,
-    p_official_username VARCHAR,
-    p_performance_note TEXT
-)
-LANGUAGE plpgsql AS $$
-DECLARE
-    v_athlete_id INT;
-    v_official_id INT;
-BEGIN
-    SELECT ATHLETE_ID INTO v_athlete_id 
-    FROM ATHLETE WHERE LOWER(USERNAME) = LOWER(p_athlete_username);
-    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid athlete username'; END IF;
-
-    SELECT OFFICIAL_ID INTO v_official_id 
-    FROM OFFICIAL WHERE LOWER(USERNAME) = LOWER(p_official_username);
-    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid official username'; END IF;
-
-    -- Enforce: only one winner per trial
-    IF p_is_winner = TRUE AND EXISTS (
-        SELECT 1 FROM PARTICIPATION 
-        WHERE TRIAL_ID = p_trial_id AND IS_WINNER = TRUE 
-        AND ATHLETE_ID != v_athlete_id
-    ) THEN
-        RAISE EXCEPTION 'This trial already has a winner';
-    END IF;
-
-    UPDATE PARTICIPATION
-    SET IS_WINNER = p_is_winner,
-        PERFORMANCE_NOTE = p_performance_note,
-        STATUS = 'completed'
-    WHERE TRIAL_ID = p_trial_id AND ATHLETE_ID = v_athlete_id;
-
-    -- Update official if changed
-    UPDATE OVERSEES SET OFFICIAL_ID = v_official_id WHERE TRIAL_ID = p_trial_id;
-END;
-$$;
-
 -- ============================ -- 1. ATHLETES -- ============================ 
 BEGIN;
 
@@ -496,53 +402,17 @@ INSERT INTO
 VALUES
 	(2),
 	(3);
-
-INSERT INTO
-	TRIALS (
-		TRIAL_ID,
-		TRIAL_DATE,
-		TRIAL_TIME,
-		PERFORMANCE_DATA
-	)
+INSERT INTO TRIALS (TRIAL_ID, TRIAL_NAME, TRIAL_DATE, TRIAL_TIME, PERFORMANCE_DATA)
 VALUES
-	(10, '2024-02-01', '10:15:00', '100m sprint'),
-	(11, '2024-02-03', '12:15:00', 'Swimming 200m'),
-	(12, '2024-02-02', '14:15:00', 'Boxing qualifier');
+    (10, '100m Sprint', '2024-02-01', '10:15:00', '100m sprint'),
+    (11, 'Swimming 200m Heat',  '2024-02-03', '12:15:00', 'Swimming 200m'),
+    (12, 'Boxing Qualifier',    '2024-02-02', '14:15:00', 'Boxing qualifier');
 
-INSERT INTO
-	OFFICIAL (
-		OFFICIAL_ID,
-		NAME,
-		EMAIL,
-		MOBILE,
-		SPECIALTY,
-		PERFORMANCE
-	)
+INSERT INTO OFFICIAL (OFFICIAL_ID, USERNAME, PASSWORD, NAME, EMAIL, MOBILE, SPECIALTY, PERFORMANCE)
 VALUES
-	(
-		100,
-		'Ref One',
-		'ref1@example.com',
-		'0400000001',
-		'Track',
-		'Excellent'
-	),
-	(
-		101,
-		'Ref Two',
-		'ref2@example.com',
-		'0400000002',
-		'Swimming',
-		'Very Good'
-	),
-	(
-		102,
-		'Ref Three',
-		'ref3@example.com',
-		'0400000003',
-		'Boxing',
-		'Fair'
-	);
+    (100, 'ref1', 'pass1', 'Ref One',   'ref1@example.com', '0400000001', 'Track',    'Excellent'),
+    (101, 'ref2', 'pass2', 'Ref Two',   'ref2@example.com', '0400000002', 'Swimming', 'Very Good'),
+    (102, 'ref3', 'pass3', 'Ref Three', 'ref3@example.com', '0400000003', 'Boxing',   'Fair');
 
 INSERT INTO
 	OVERSEES (OFFICIAL_ID, TRIAL_ID)
@@ -551,12 +421,11 @@ VALUES
 	(101, 11),
 	(102, 12);
 
-INSERT INTO
-	PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE)
+INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE)
 VALUES
-	(1, 10, '2024-02-01'),
-	(2, 11, '2024-02-03'),
-	(3, 12, '2024-02-02');
+    (1, 10, '2024-02-01', 'completed', TRUE,  'Strong finish'),
+    (2, 11, '2024-02-03', 'completed', TRUE,  'Excellent endurance'),
+    (3, 12, '2024-02-02', 'completed', FALSE, NULL);
 --END;
 
 --BEGIN;
@@ -693,9 +562,9 @@ VALUES
 	(2, 6);
 END;
 -- This one triggers the violation -- EXPECTED ERROR: -- ERROR: limit of medical packages Violated. ------------------------------------------------------------ ------------------------------------------------------------ 
+
 -- 3. BREAK ATHLETE PARTICIPATION (Athlete with no Participation) ------------------------------------------------------------
 BEGIN;
-
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
@@ -732,7 +601,7 @@ INSERT INTO
 VALUES
 	(60, 100, 10, '2024-01-01');
 
---total_disjoint_participation_isa: Athlete must appear in Amateur or Professional ------------------------------------------------------------ ------------------------------------------------------------ 
+--------------------- ------------------------------------------------------------ 
 END;
 
 BEGIN;
@@ -789,33 +658,39 @@ END;
 
 -- EXPECTED ERROR: -- ERROR: Total Participation Violated: Athlete 60 must be associated with a Trial. ------------------------------------------------------------ ------------------------------------------------------------ 
 -- 4. BREAK TRIAL PARTICIPATION (Trial with no Athletes) ------------------------------------------------------------ 
-INSERT INTO
+INSERT INTO 
 	TRIALS (
-		TRIAL_ID,
-		TRIAL_DATE,
-		TRIAL_TIME,
+		TRIAL_ID, 
+		TRIAL_NAME, 
+		TRIAL_DATE, 
+		TRIAL_TIME, 
 		PERFORMANCE_DATA
-	)
-VALUES
-	(99, '2024-01-01', '15:00', 'Empty trial');
+		)
+VALUES 
+	(99, 'Empty Trial', '2024-01-01', '15:00', 'Empty trial');
 
 -- EXPECTED ERROR (after transaction ends): -- ERROR: Total Participation Violated: A trial 99 must be associated with athletes. ------------------------------------------------------------ ------------------------------------------------------------ 
 -- 5. BREAK TRIAL–OFFICIAL PARTICIPATION (Trial with no Officials) ------------------------------------------------------------ 
-INSERT INTO
+
+INSERT INTO 
 	TRIALS (
-		TRIAL_ID,
-		TRIAL_DATE,
-		TRIAL_TIME,
+		TRIAL_ID, 
+		TRIAL_NAME, 
+		TRIAL_DATE, 
+		TRIAL_TIME, 
 		PERFORMANCE_DATA
 	)
-VALUES
-	(98, '2024-01-01', '16:00', 'No officials');
+VALUES 
+	(98, 'No Officials Trial', '2024-01-01', '16:00', 'No officials');
 
 -- EXPECTED ERROR (after transaction ends): -- ERROR: Total Participation Violated: A trial 98 must be associated with athletes. -- (Your trigger message incorrectly says "athletes" even though it's checking officials.) ------------------------------------------------------------ ------------------------------------------------------------ 
 -- 6. BREAK OFFICIALS TOTAL PARTICIPATION (Official with no Oversees) ------------------------------------------------------------ 
+
 INSERT INTO
 	OFFICIAL (
 		OFFICIAL_ID,
+		USERNAME,
+		PASSWORD,
 		NAME,
 		EMAIL,
 		MOBILE,
@@ -825,6 +700,8 @@ INSERT INTO
 VALUES
 	(
 		500,
+		'lonelyref',
+		'123',
 		'Lonely Ref',
 		'lonely@example.com',
 		'0400000999',
@@ -835,6 +712,7 @@ VALUES
 -- EXPECTED ERROR (after transaction ends): -- ERROR: Total Participation Violated: A trial 500 must be associated with athletes. 
 ------------------------------------------------------------ ------------------------------------------------------------ 
 -- 7. BREAK EQUIPMENT CHECK CONSTRAINT ------------------------------------------------------------ 
+
 INSERT INTO
 	EQUIPMENT (
 		AID,
@@ -856,6 +734,7 @@ VALUES
 
 -- EXPECTED ERROR: -- ERROR: new row for relation "equipment" violates check constraint "chk_condition_status" ------------------------------------------------------------ ------------------------------------------------------------ 
 -- 8. BREAK TRAVEL STIPEND FK (tsdate mismatch) ------------------------------------------------------------ 
+
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
@@ -896,10 +775,10 @@ VALUES
 
 ------------------------------------------------------------ ------------------------------------------------------------ 
 -- 9. BREAK PARTICIPATION PRIMARY KEY (duplicate key) ------------------------------------------------------------ 
-INSERT INTO
-	PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE)
-VALUES
-	(1, 10, '2024-02-01');
 
+INSERT INTO 
+	PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE)
+VALUES 
+	(1, 10, '2024-02-01', 'completed', FALSE, NULL);
 
 -- Duplicate PK if already exists -- EXPECTED ERROR: -- ERROR: duplicate key value violates unique constraint "participation_pkey"
