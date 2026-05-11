@@ -31,6 +31,7 @@ DROP TABLE IF EXISTS PROFESSIONAL_MEDICAL_SELECTION CASCADE;
 
 CREATE TABLE ATHLETE (
 	ATHLETE_ID INT PRIMARY KEY,
+	ATHLETE_USERNAME VARCHAR(100) UNIQUE NOT NULL, -- additional non null, unique athlete username for adding/updating trials
 	FIRSTNAME VARCHAR(100) NOT NULL,
 	LASTNAME VARCHAR(100) NOT NULL,
 	DOB DATE NOT NULL,
@@ -78,6 +79,7 @@ ADD CONSTRAINT TSFK FOREIGN KEY (ATHLETE_ID, TSDATE) REFERENCES TRAVEL_STIPEND (
 -- Officials and Trials
 CREATE TABLE OFFICIAL (
 	OFFICIAL_ID INT PRIMARY KEY,
+	OFFICIAL_USERNAME VARCHAR(100) NOT NULL UNIQUE, -- additional non null, unique official username for adding/updating trials
 	NAME VARCHAR(100),
 	EMAIL VARCHAR(100) UNIQUE,
 	MOBILE VARCHAR(20),
@@ -89,7 +91,8 @@ CREATE TABLE TRIALS (
 	TRIAL_ID INT PRIMARY KEY,
 	TRIAL_TIME TIME NOT NULL,
 	TRIAL_DATE DATE NOT NULL,
-	PERFORMANCE_DATA TEXT NOT NULL
+	PERFORMANCE_DATA TEXT NOT NULL,
+	TRIAL_NAME VARCHAR(100) UNIQUE NOT NULL -- additional non null, unique trial name for adding/updating trials
 );
 
 -- Many-to-Many: Athletes participate in Trials but at most one trials per athlete on any single day
@@ -97,6 +100,11 @@ CREATE TABLE PARTICIPATION (
 	ATHLETE_ID INT REFERENCES ATHLETE (ATHLETE_ID),
 	DATE DATE,
 	TRIAL_ID INT,
+	-- additional fields for adding/updating trials
+	STATUS VARCHAR(20) DEFAULT 'scheduled', 
+	IS_WINNER BOOLEAN DEFAULT FALSE,
+	PERFORMANCE_NOTE TEXT,
+	-- additional fields for adding/updating trials
 	FOREIGN KEY (TRIAL_ID) REFERENCES TRIALS (TRIAL_ID),
 	PRIMARY KEY (ATHLETE_ID, TRIAL_ID), -- fix
 	UNIQUE (ATHLETE_ID, DATE) -- fix constraint for one trials per athlete on any single day
@@ -177,7 +185,7 @@ FOR EACH ROW
 EXECUTE FUNCTION enforce_minimum_medical_package_limits();
 
 -- Check constraint to enforce "each professional may have up to 5 medical packages." WE USE STORED PROCEDURES.
-DROP FUNCTION limit_medical_packages() CASCADE;
+DROP FUNCTION IF EXISTS limit_medical_packages() CASCADE;
 CREATE OR REPLACE FUNCTION limit_medical_packages()
 RETURNS BOOLEAN
 LANGUAGE plpgsql AS $$
@@ -313,6 +321,57 @@ EXECUTE FUNCTION CHECK_ATHLETEISA ();
 CREATE CONSTRAINT TRIGGER TOTAL_DISJOINT_PARTICIPATION_ISA
 AFTER INSERT ON AMATEUR DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION CHECK_ATHLETEISA ();
+
+CREATE OR REPLACE PROCEDURE AddTrialParticipation(
+    p_athlete_username VARCHAR,
+    p_trial_name VARCHAR,
+    p_trial_date DATE,
+    p_official_username VARCHAR
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_athlete_id INT;
+    v_official_id INT;
+    v_trial_id INT;
+BEGIN
+    -- Look up athlete by username (case-insensitive)
+    SELECT ATHLETE_ID INTO v_athlete_id 
+    FROM ATHLETE WHERE LOWER(USERNAME) = LOWER(p_athlete_username);
+    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid athlete username'; END IF;
+
+    -- Look up official by username (case-insensitive)
+    SELECT OFFICIAL_ID INTO v_official_id 
+    FROM OFFICIAL WHERE LOWER(USERNAME) = LOWER(p_official_username);
+    IF NOT FOUND THEN RAISE EXCEPTION 'Invalid official username'; END IF;
+
+    -- Enforce: one event per day per athlete
+    IF EXISTS (SELECT 1 FROM PARTICIPATION 
+               WHERE ATHLETE_ID = v_athlete_id AND DATE = p_trial_date) THEN
+        RAISE EXCEPTION 'Athlete already has a trial on this date';
+    END IF;
+
+    -- Check if trial event exists for that date, create if not
+    SELECT TRIAL_ID INTO v_trial_id 
+    FROM TRIALS WHERE LOWER(TRIAL_NAME) = LOWER(p_trial_name) AND TRIAL_DATE = p_trial_date;
+    
+    IF NOT FOUND THEN
+        INSERT INTO TRIALS (TRIAL_ID, TRIAL_NAME, TRIAL_DATE, TRIAL_TIME, PERFORMANCE_DATA)
+        VALUES (nextval('trials_id_seq'), p_trial_name, p_trial_date, '00:00', '')
+        RETURNING TRIAL_ID INTO v_trial_id;
+        
+        INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID) VALUES (v_official_id, v_trial_id);
+    END IF;
+
+    -- Enforce: one participation per trial per athlete
+    IF EXISTS (SELECT 1 FROM PARTICIPATION 
+               WHERE ATHLETE_ID = v_athlete_id AND TRIAL_ID = v_trial_id) THEN
+        RAISE EXCEPTION 'Athlete already participating in this trial';
+    END IF;
+
+    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS)
+    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled');
+END;
+$$ LANGUAGE plpgsql;
 
 -- ============================ -- 1. ATHLETES -- ============================ 
 BEGIN;
