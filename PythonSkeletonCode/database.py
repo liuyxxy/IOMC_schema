@@ -69,9 +69,10 @@ def getAthleteTrialsSummary():
     cursor = conn.cursor()
 
     # todo: 
-    # 1. whether athlete is professional or amateur
-    # 2. trial winner
-    # 3. maybe other i missed out on
+    # 0. make it work
+    # 1. add whether athlete is professional or amateur
+    # 2. add trial winner
+    # 3. maybe others i missed out on
     # 4. better query practices. refer to lecture 7.
     query = """
     SELECT 
