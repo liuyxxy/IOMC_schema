@@ -184,7 +184,7 @@ FOR EACH ROW
 EXECUTE FUNCTION enforce_minimum_medical_package_limits();
 
 -- Check constraint to enforce "each professional may have up to 5 medical packages." WE USE STORED PROCEDURES.
-DROP FUNCTION limit_medical_packages() CASCADE;
+DROP FUNCTION IF EXISTS limit_medical_packages() CASCADE;
 CREATE OR REPLACE FUNCTION limit_medical_packages()
 RETURNS BOOLEAN
 LANGUAGE plpgsql AS $$
@@ -502,6 +502,8 @@ VALUES
 	(3, 1800, '2024-03-01', 'Check');
 
 END;
+
+SELECT * FROM ATHLETE;
 
 -- 1. BREAK IsA TOTAL PARTICIPATION -- Athlete inserted but NOT added to Amateur or Professional ------------------------------------------------------------ 
 BEGIN;
