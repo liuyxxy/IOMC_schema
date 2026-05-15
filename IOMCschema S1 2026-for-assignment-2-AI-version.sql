@@ -379,8 +379,13 @@ BEGIN
     END IF;
 
     -- Insert the participation
-    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE, OFFICIAL_ID)
-    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled', FALSE, NULL, v_official_id);
+    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE)
+    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled', FALSE, NULL);
+
+	-- Link the official via OVERSEES
+	INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
+	VALUES (v_official_id, v_trial_id)
+	ON CONFLICT DO NOTHING;  -- in case the official is already assigned to this trial
 
 END;
 $$;
@@ -425,6 +430,18 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Trial % already has a winner', p_trial_id;
     END IF;
+
+	-- Update the official in OVERSEES
+	UPDATE OVERSEES
+	SET OFFICIAL_ID = v_official_id
+	WHERE TRIAL_ID = p_trial_id;
+
+	-- Update the participation
+	UPDATE PARTICIPATION
+	SET IS_WINNER        = p_is_winner,
+		PERFORMANCE_NOTE = p_performance_note,
+		STATUS           = 'completed'
+	WHERE TRIAL_ID = p_trial_id AND ATHLETE_ID = v_athlete_id;
 
     -- Update the participation
     UPDATE PARTICIPATION
