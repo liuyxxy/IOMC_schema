@@ -31,6 +31,7 @@ DROP TABLE IF EXISTS PROFESSIONAL_MEDICAL_SELECTION CASCADE;
 
 CREATE TABLE ATHLETE (
 	ATHLETE_ID INT PRIMARY KEY,
+	USERNAME VARCHAR(100) NOT NULL,
 	FIRSTNAME VARCHAR(100) NOT NULL,
 	LASTNAME VARCHAR(100) NOT NULL,
 	DOB DATE NOT NULL,
@@ -321,12 +322,132 @@ CREATE CONSTRAINT TRIGGER TOTAL_DISJOINT_PARTICIPATION_ISA
 AFTER INSERT ON AMATEUR DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION CHECK_ATHLETEISA ();
 
+-- adding a trial
+CREATE OR REPLACE PROCEDURE AddTrialParticipation(
+    p_athlete_username VARCHAR,
+    p_trial_name       VARCHAR,
+    p_trial_date       DATE,
+    p_official_username VARCHAR
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_athlete_id  INT;
+    v_official_id INT;
+    v_trial_id    INT;
+BEGIN
+    -- Look up athlete by username (case insensitive)
+    SELECT ATHLETE_ID INTO v_athlete_id
+    FROM ATHLETE WHERE LOWER(USERNAME) = LOWER(p_athlete_username);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Athlete % not found', p_athlete_username;
+    END IF;
+
+    -- Look up official by username (case insensitive)
+    SELECT OFFICIAL_ID INTO v_official_id
+    FROM OFFICIAL WHERE LOWER(USERNAME) = LOWER(p_official_username);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Official % not found', p_official_username;
+    END IF;
+
+    -- Enforce one event per day per athlete
+    IF EXISTS (
+        SELECT 1 FROM PARTICIPATION
+        WHERE ATHLETE_ID = v_athlete_id AND DATE = p_trial_date
+    ) THEN
+        RAISE EXCEPTION 'Athlete already has a trial on %', p_trial_date;
+    END IF;
+
+    -- Check if trial event exists for that date, create if not
+    SELECT TRIAL_ID INTO v_trial_id
+    FROM TRIALS WHERE LOWER(TRIAL_NAME) = LOWER(p_trial_name) AND TRIAL_DATE = p_trial_date;
+
+    IF NOT FOUND THEN
+        INSERT INTO TRIALS (TRIAL_ID, TRIAL_NAME, TRIAL_DATE, TRIAL_TIME, PERFORMANCE_DATA)
+        VALUES (
+            COALESCE((SELECT MAX(TRIAL_ID) FROM TRIALS), 0) + 1,
+            p_trial_name, p_trial_date, '00:00:00', ''
+        )
+        RETURNING TRIAL_ID INTO v_trial_id;
+    END IF;
+
+    -- Enforce one participation per trial per athlete
+    IF EXISTS (
+        SELECT 1 FROM PARTICIPATION
+        WHERE ATHLETE_ID = v_athlete_id AND TRIAL_ID = v_trial_id
+    ) THEN
+        RAISE EXCEPTION 'Athlete is already registered for this trial';
+    END IF;
+
+    -- Insert the participation
+    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE, OFFICIAL_ID)
+    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled', FALSE, NULL, v_official_id);
+
+END;
+$$;
+
+-- updating a trial
+CREATE OR REPLACE PROCEDURE UpdateTrialParticipation(
+    p_trial_id          INT,
+    p_athlete_username  VARCHAR,
+    p_is_winner         BOOLEAN,
+    p_official_username VARCHAR,
+    p_performance_note  TEXT
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_athlete_id  INT;
+    v_official_id INT;
+BEGIN
+    -- Look up athlete
+    SELECT ATHLETE_ID INTO v_athlete_id
+    FROM ATHLETE WHERE LOWER(USERNAME) = LOWER(p_athlete_username);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Athlete % not found', p_athlete_username;
+    END IF;
+
+    -- Look up official
+    SELECT OFFICIAL_ID INTO v_official_id
+    FROM OFFICIAL WHERE LOWER(USERNAME) = LOWER(p_official_username);
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Official % not found', p_official_username;
+    END IF;
+
+    -- Enforce trial date cannot be in the future
+    IF (SELECT TRIAL_DATE FROM TRIALS WHERE TRIAL_ID = p_trial_id) > CURRENT_DATE THEN
+        RAISE EXCEPTION 'Cannot record result for a future trial';
+    END IF;
+
+    -- Enforce single winner per trial
+    IF p_is_winner = TRUE AND EXISTS (
+        SELECT 1 FROM PARTICIPATION
+        WHERE TRIAL_ID = p_trial_id AND IS_WINNER = TRUE
+        AND ATHLETE_ID != v_athlete_id
+    ) THEN
+        RAISE EXCEPTION 'Trial % already has a winner', p_trial_id;
+    END IF;
+
+    -- Update the participation
+    UPDATE PARTICIPATION
+    SET IS_WINNER        = p_is_winner,
+        OFFICIAL_ID      = v_official_id,
+        PERFORMANCE_NOTE = p_performance_note,
+        STATUS           = 'completed'
+    WHERE TRIAL_ID = p_trial_id AND ATHLETE_ID = v_athlete_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Participation record not found for this athlete and trial';
+    END IF;
+
+END;
+$$;
+
 -- ============================ -- 1. ATHLETES -- ============================ 
 BEGIN;
 
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
+		USERNAME,
 		FIRSTNAME,
 		LASTNAME,
 		DOB,
@@ -342,6 +463,7 @@ INSERT INTO
 VALUES
 	(
 		1,
+		'AR',
 		'Alice',
 		'Runner',
 		'1998-04-12',
@@ -356,6 +478,7 @@ VALUES
 	),
 	(
 		2,
+		'BS',
 		'Bob',
 		'Swimmer',
 		'1995-09-20',
@@ -370,6 +493,7 @@ VALUES
 	),
 	(
 		3,
+		'CB',
 		'Carlos',
 		'Boxer',
 		'1992-02-10',
@@ -509,6 +633,7 @@ BEGIN;
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
+		USERNAME,
 		FIRSTNAME,
 		LASTNAME,
 		DOB,
@@ -524,6 +649,7 @@ INSERT INTO
 VALUES
 	(
 		50,
+		'no user',
 		'IsA',
 		'Breaker',
 		'2000-01-01',
@@ -568,6 +694,7 @@ BEGIN;
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
+		USERNAME,
 		FIRSTNAME,
 		LASTNAME,
 		DOB,
@@ -583,6 +710,7 @@ INSERT INTO
 VALUES
 	(
 		60,
+		'nopart',
 		'No Participation',
 		'Athlete',
 		'1999-05-05',
@@ -609,6 +737,7 @@ BEGIN;
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
+		USERNAME,
 		FIRSTNAME,
 		LASTNAME,
 		DOB,
@@ -624,6 +753,7 @@ INSERT INTO
 VALUES
 	(
 		60,
+		'nopart',
 		'No Participation',
 		'Athlete',
 		'1999-05-05',
@@ -738,6 +868,7 @@ VALUES
 INSERT INTO
 	ATHLETE (
 		ATHLETE_ID,
+		USERNAME,
 		FIRSTNAME,
 		LASTNAME,
 		DOB,
@@ -753,6 +884,7 @@ INSERT INTO
 VALUES
 	(
 		70,
+		'tsmismatch',
 		'TS',
 		'Mismatch',
 		'1990-01-01',
