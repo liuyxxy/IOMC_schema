@@ -83,6 +83,7 @@ def summary():
         summary = []
         flash("There are no summary in the system")
         page['bar'] = False
+    print(summary)
     return render_template('summary.html', summary=summary, session=session, page=page)
 
 #####################################################
