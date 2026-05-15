@@ -66,64 +66,93 @@ def getAthleteTrialsSummary():
     conn = openConnection()
     cursor = conn.cursor()
 
-    # todo: 
-    # 0. make it work
-    # 1. add whether athlete is professional or amateur
-    # 2. add trial winner
-    # 3. maybe others i missed out on
-    # 4. better query practices. refer to lecture 7.
     query = """
-    SELECT 
-        a.ATHLETE_ID,
-        a.FIRSTNAME,
-        a.LASTNAME,
-        a.NATIONALITY,
+    SELECT
+        a.athlete_id,
+        a.firstname,
+        a.lastname,
+        a.nationality,
 
-        COUNT(DISTINCT CASE 
-            WHEN t.TRIAL_DATE > CURRENT_DATE THEN t.TRIAL_ID 
+        CASE
+            WHEN p2.athlete_id IS NOT NULL
+                THEN 'Professional'
+            ELSE 'Amateur'
+        END AS athlete_type,
+
+        COUNT(DISTINCT CASE
+            WHEN part.status = 'scheduled'
+            THEN t.trial_id
         END) AS trials_scheduled,
 
-        COUNT(DISTINCT CASE 
-            WHEN t.TRIAL_DATE <= CURRENT_DATE THEN t.TRIAL_ID 
+        COUNT(DISTINCT CASE
+            WHEN part.status = 'completed'
+            THEN t.trial_id
         END) AS trials_completed,
 
-        COUNT(DISTINCT CASE 
-            WHEN e.CONDITION_STATUS IN ('good', 'very good', 'excellent') 
-            THEN e.AID 
+        COUNT(DISTINCT CASE
+            WHEN part.is_winner = TRUE
+            THEN t.trial_id
+        END) AS wins,
+
+        COUNT(DISTINCT CASE
+            WHEN e.condition_status IN
+                ('good', 'very good', 'excellent')
+            THEN e.name
         END) AS eligible_equipment,
 
-        COALESCE(SUM(DISTINCT s.AMOUNT), 0) AS total_sponsorship,
+        COALESCE(SUM(DISTINCT sp.amount), 0)
+            AS total_sponsorship,
 
-        MAX(t.TRIAL_DATE) AS last_trial_date
+        MAX(t.trial_date) AS last_trial_date
 
     FROM athlete a
-    LEFT JOIN PARTICIPATION tp 
-        ON a.ATHLETE_ID = tp.ATHLETE_ID
-    LEFT JOIN TRIALS t 
-        ON tp.TRIAL_ID = t.TRIAL_ID
-    LEFT JOIN EQUIPMENT e 
-        ON a.ATHLETE_ID = e.AID
-    LEFT JOIN SPONSORSHIP_PAYMENT s 
-        ON a.ATHLETE_ID = s.ATHLETE_ID
 
-    GROUP BY 
-        a.ATHLETE_ID,
-        a.FIRSTNAME,
-        a.LASTNAME,
-        a.NATIONALITY
+    LEFT JOIN participation part
+        ON a.athlete_id = part.athlete_id
 
-    ORDER BY 
-        a.LASTNAME ASC, 
-        a.FIRSTNAME ASC;
+    LEFT JOIN trials t
+        ON part.trial_id = t.trial_id
+
+    LEFT JOIN professional p2
+        ON a.athlete_id = p2.athlete_id
+
+    LEFT JOIN equipment e
+        ON a.athlete_id = e.aid
+
+    LEFT JOIN sponsorship_payment sp
+        ON a.athlete_id = sp.athlete_id
+
+    GROUP BY
+        a.athlete_id,
+        a.firstname,
+        a.lastname,
+        a.nationality,
+        p2.athlete_id
+
+    ORDER BY
+        a.lastname,
+        a.firstname;
     """
 
     cursor.execute(query)
+
     results = cursor.fetchall()
 
     cursor.close()
     conn.close()
+    
+    class AthleteSummary:
+        def __init__(self, row):
+            self.athlete_username = row[1].lower()  # used in the template's url_for
+            self.athlete_info     = f"{row[1]} {row[2]}"
+            self.trials_scheduled = row[5]
+            self.trials_completed = row[6]
+            self.trials_wins      = row[7]
+            self.equipment_count  = row[8]
+            self.sponsorship      = row[9]
+            self.last_trial_date  = row[10]
 
-    return results
+    return [AthleteSummary(row) for row in results]
 
 """
     Search for trials.
