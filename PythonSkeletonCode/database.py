@@ -113,7 +113,7 @@ def getAthleteTrialsSummary():
         a.NATIONALITY
 
     ORDER BY 
-        a.LASTNAME ASC, 
+        a.LASTNAME, 
         a.FIRSTNAME ASC;
     """
 
