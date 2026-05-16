@@ -104,7 +104,7 @@ CREATE TABLE PARTICIPATION (
 	STATUS           VARCHAR(20) DEFAULT 'scheduled'   -- ADD THIS ('scheduled' or 'completed')
                      CHECK (STATUS IN ('scheduled', 'completed')),
     IS_WINNER        BOOLEAN DEFAULT FALSE,             -- ADD THIS
-    PERFORMANCE_NOTE TEXT,                              -- ADD THIS
+    PERFORMANCE_NOTE TEXT DEFAULT NULL,                 -- ADD THIS
 	FOREIGN KEY (TRIAL_ID) REFERENCES TRIALS (TRIAL_ID),
 	PRIMARY KEY (ATHLETE_ID, TRIAL_ID), -- fix
 	UNIQUE (ATHLETE_ID, DATE) -- fix constraint for one trials per athlete on any single day
@@ -379,8 +379,8 @@ BEGIN
     END IF;
 
     -- Insert the participation
-    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, PERFORMANCE_NOTE)
-    VALUES (v_athlete_id, v_trial_id, p_trial_date, NULL);
+    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE)
+    VALUES (v_athlete_id, v_trial_id, p_trial_date);
 
 	INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
 	VALUES (v_official_id, v_trial_id)
