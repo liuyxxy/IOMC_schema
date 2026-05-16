@@ -203,8 +203,7 @@ def addTrialParticipation(athlete_username, trial_name, trial_date, official_use
     Updates a trial participation record in the database.
     Update performance/outcome; enforce single winner per trial. Reject invalid input.
     Users can update a trial record by modifying the data in the trial details screen (Figure 6), by clicking on
-    Update Trial. A trial 
-    result cannot be recorded with a future date/time (from today’s date).
+    Update Trial. A trial result cannot be recorded with a future date/time (from today’s date).
         • Is Winner: Mark winner (if applicable). A trial can only be won by a single athlete; enforce
         this.
         • Official Username: A valid official identifier from the database. (case insensitive).
