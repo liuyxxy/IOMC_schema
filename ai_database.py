@@ -114,15 +114,17 @@ def addTrialParticipation(athlete_username, trial_name, trial_date, official_use
     try:
         conn = openConnection()
         curs = conn.cursor()
-        curs.callproc('AddTrialParticipation', [athlete_username, trial_name, trial_date, official_username])
-        output = curs.fetchone()
-        print(output[0])
+        curs.execute('CALL AddTrialParticipation(%s, %s, %s, %s)', 
+                     [athlete_username, trial_name, trial_date, official_username])
+        conn.commit()
         curs.close()
         conn.close()
+        return True
     except psycopg2.Error as e:
         print("Problem adding trials to database:")
         print(e.pgerror)
         print(e.pgcode)
+        return False
     
 """
     Updates a trial participation record in the database.
@@ -138,12 +140,14 @@ def updateTrialParticipation(trial_id, athlete_username, is_winner, officials_up
     try:
         conn = openConnection()
         curs = conn.cursor()
-        curs.callproc('UpdateTrialParticipation', [trial_id, athlete_username, is_winner, officials_update, performance_note])
-        output = curs.fetchone()
-        print(output[0])
+        curs.execute('CALL UpdateTrialParticipation(%s, %s, %s, %s, %s)',
+                     [trial_id, athlete_username, is_winner, officials_update, performance_note])
+        conn.commit()
         curs.close()
         conn.close()
+        return True
     except psycopg2.Error as e:
         print("Problem updating trials to database:")
         print(e.pgerror)
         print(e.pgcode)
+        return False

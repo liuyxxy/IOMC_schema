@@ -103,7 +103,10 @@ def getAthleteTrialsSummary():
         COALESCE(SUM(DISTINCT sp.amount), 0)
             AS total_sponsorship,
 
-        MAX(t.trial_date) AS last_trial_date
+        COALESCE(TO_CHAR(MAX(CASE
+            WHEN part.status = 'completed'
+            THEN t.trial_date
+        END), 'DD-MM-YYYY'), 'N/A') AS last_trial_date
 
     FROM athlete a
 
@@ -184,21 +187,24 @@ def addTrialParticipation(athlete_username, trial_name, trial_date, official_use
     try:
         conn = openConnection()
         curs = conn.cursor()
-        curs.callproc('AddTrialParticipation', [athlete_username, trial_name, trial_date, official_username])
-        output = curs.fetchone()
-        print(output[0])
+        curs.execute('CALL AddTrialParticipation(%s, %s, %s, %s)', 
+                     [athlete_username, trial_name, trial_date, official_username])
+        conn.commit()
         curs.close()
         conn.close()
+        return True
     except psycopg2.Error as e:
         print("Problem adding trials to database:")
         print(e.pgerror)
         print(e.pgcode)
+        return False
     
 """
     Updates a trial participation record in the database.
     Update performance/outcome; enforce single winner per trial. Reject invalid input.
     Users can update a trial record by modifying the data in the trial details screen (Figure 6), by clicking on
-    Update Trial. A trial result cannot be recorded with a future date/time (from today’s date).
+    Update Trial. A trial 
+    result cannot be recorded with a future date/time (from today’s date).
         • Is Winner: Mark winner (if applicable). A trial can only be won by a single athlete; enforce
         this.
         • Official Username: A valid official identifier from the database. (case insensitive).
@@ -208,12 +214,14 @@ def updateTrialParticipation(trial_id, athlete_username, is_winner, officials_up
     try:
         conn = openConnection()
         curs = conn.cursor()
-        curs.callproc('UpdateTrialParticipation', [trial_id, athlete_username, is_winner, officials_update, performance_note])
-        output = curs.fetchone()
-        print(output[0])
+        curs.execute('CALL UpdateTrialParticipation(%s, %s, %s, %s, %s)',
+                     [trial_id, athlete_username, is_winner, officials_update, performance_note])
+        conn.commit()
         curs.close()
         conn.close()
+        return True
     except psycopg2.Error as e:
         print("Problem updating trials to database:")
         print(e.pgerror)
         print(e.pgcode)
+        return False
