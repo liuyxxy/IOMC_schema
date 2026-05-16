@@ -322,7 +322,6 @@ CREATE CONSTRAINT TRIGGER TOTAL_DISJOINT_PARTICIPATION_ISA
 AFTER INSERT ON AMATEUR DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION CHECK_ATHLETEISA ();
 
--- adding a trial
 CREATE OR REPLACE PROCEDURE AddTrialParticipation(
     p_athlete_username VARCHAR,
     p_trial_name       VARCHAR,
@@ -379,18 +378,12 @@ BEGIN
     END IF;
 
     -- Insert the participation
-    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE)
-    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled', FALSE, NULL);
-
-	-- Link the official via OVERSEES
-	INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
-	VALUES (v_official_id, v_trial_id)
-	ON CONFLICT DO NOTHING;  -- in case the official is already assigned to this trial
+    INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE, OFFICIAL_ID)
+    VALUES (v_athlete_id, v_trial_id, p_trial_date, 'scheduled', FALSE, NULL, v_official_id);
 
 END;
 $$;
 
--- updating a trial
 CREATE OR REPLACE PROCEDURE UpdateTrialParticipation(
     p_trial_id          INT,
     p_athlete_username  VARCHAR,
@@ -430,18 +423,6 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Trial % already has a winner', p_trial_id;
     END IF;
-
-	-- Update the official in OVERSEES
-	UPDATE OVERSEES
-	SET OFFICIAL_ID = v_official_id
-	WHERE TRIAL_ID = p_trial_id;
-
-	-- Update the participation
-	UPDATE PARTICIPATION
-	SET IS_WINNER        = p_is_winner,
-		PERFORMANCE_NOTE = p_performance_note,
-		STATUS           = 'completed'
-	WHERE TRIAL_ID = p_trial_id AND ATHLETE_ID = v_athlete_id;
 
     -- Update the participation
     UPDATE PARTICIPATION
@@ -641,6 +622,174 @@ VALUES
 	(1, 2000, '2024-03-01', 'Wire'),
 	(2, 2500, '2024-03-01', 'Credit'),
 	(3, 1800, '2024-03-01', 'Check');
+
+END;
+
+-- AI INSERT STATEMENTS FOR TESTING --
+
+BEGIN;
+
+-- ============================ 
+-- NEW ATHLETES (4–9)
+-- ============================
+INSERT INTO ATHLETE (ATHLETE_ID, USERNAME, FIRSTNAME, LASTNAME, DOB, HEIGHT, WEIGHT, NATIONALITY, EMAIL, PASSPORT_NUMBER, MOBILE_NUMBER, TSDATE, BIO)
+VALUES
+    (4, 'DJ',  'Diana',   'Jumper',   '2000-06-15', 168.00, 58.00, 'Kenya',     'diana@example.com',   10004, 410000004, '2024-01-15', 'Long jumper'),
+    (5, 'ET',  'Ethan',   'Thrower',  '1997-11-03', 190.00, 95.00, 'Germany',   'ethan@example.com',   10005, 410000005, '2024-01-15', 'Shot put specialist'),
+    (6, 'FM',  'Fiona',   'Marathoner','1993-03-22', 162.00, 52.00, 'Ethiopia',  'fiona@example.com',   10006, 410000006, '2024-01-15', 'Marathon runner'),
+    (7, 'GC',  'George',  'Cyclist',  '2001-08-09', 175.00, 70.00, 'France',    'george@example.com',  10007, 410000007, '2024-01-15', 'Road cyclist'),
+    (8, 'HK',  'Hannah',  'Kayaker',  '1999-01-27', 165.00, 63.00, 'Norway',    'hannah@example.com',  10008, 410000008, '2024-01-15', 'Sprint kayaker'),
+    (9, 'IW',  'Ivan',    'Wrestler', '1996-07-14', 182.00, 88.00, 'Russia',    'ivan@example.com',    10009, 410000009, '2024-01-15', 'Greco-Roman wrestler');
+
+-- Travel stipends for new athletes (must match TSDATE)
+INSERT INTO TRAVEL_STIPEND (ATHLETE_ID, BASE_AMOUNT, BONUS, DATE)
+VALUES
+    (4, 480, 40, '2024-01-15'),
+    (5, 620, 80, '2024-01-15'),
+    (6, 510, 55, '2024-01-15'),
+    (7, 530, 65, '2024-01-15'),
+    (8, 490, 45, '2024-01-15'),
+    (9, 570, 70, '2024-01-15');
+
+-- Subtypes: athletes 4, 6, 8 are Amateur; 5, 7, 9 are Professional
+INSERT INTO AMATEUR (ATHLETE_ID, TRAINING_CLUB, CLUB_LOCATION)
+VALUES
+    (4, 'Nairobi Athletics Club', 'Nairobi'),
+    (6, 'Addis Road Runners',     'Addis Ababa'),
+    (8, 'Oslo Paddle Club',       'Oslo');
+
+INSERT INTO PROFESSIONAL (ATHLETE_ID)
+VALUES (5), (7), (9);
+
+-- ============================ 
+-- NEW TRIALS (20–25)
+-- ============================
+-- Trial 20: multi-athlete sprint heat (athletes 1, 4, 6 — all on 2024-03-10)
+-- Trial 21: multi-athlete field event (athletes 5, 7    — 2024-03-11)
+-- Trial 22: co-overseen aquatics heat (athlete 2, 8     — 2024-03-12)
+-- Trial 23: solo trial for athlete 9                     — 2024-03-10
+-- Trial 24: large multi-athlete event (3,5,7,9          — 2024-03-13)
+-- Trial 25: all-official showcase (athlete 6             — 2024-03-14)
+INSERT INTO TRIALS (TRIAL_ID, TRIAL_NAME, TRIAL_DATE, TRIAL_TIME, PERFORMANCE_DATA)
+VALUES
+    (20, '400m Sprint Heat',        '2024-03-10', '09:00:00', '400m sprint preliminary round'),
+    (21, 'Field Events Day',        '2024-03-11', '11:00:00', 'Shot put and discus combined'),
+    (22, 'Aquatics Qualifier',      '2024-03-12', '08:30:00', 'Mixed aquatic disciplines'),
+    (23, 'Wrestling Qualifier',     '2024-03-10', '15:00:00', 'Greco-Roman qualifying bout'),
+    (24, 'Multi-Sport Invitational','2024-03-13', '10:00:00', 'Cross-discipline invitational'),
+    (25, 'Elite Showcase',          '2024-03-14', '13:00:00', 'Invitation-only elite event');
+
+-- ============================ 
+-- NEW OFFICIALS (103–106)
+-- ============================
+INSERT INTO OFFICIAL (OFFICIAL_ID, USERNAME, PASSWORD, NAME, EMAIL, MOBILE, SPECIALTY, PERFORMANCE)
+VALUES
+    (103, 'ref4', 'pass4', 'Ref Four', 'ref4@example.com', '0400000004', 'Field',     'Excellent'),
+    (104, 'ref5', 'pass5', 'Ref Five', 'ref5@example.com', '0400000005', 'Aquatics',  'Good'),
+    (105, 'ref6', 'pass6', 'Ref Six',  'ref6@example.com', '0400000006', 'Cycling',   'Very Good'),
+    (106, 'ref7', 'pass7', 'Ref Seven','ref7@example.com', '0400000007', 'Wrestling', 'Excellent');
+
+-- ============================ 
+-- OVERSEES — multiple officials per trial
+-- ============================
+-- Trial 20 overseen by ref1 + ref4 (track specialists)
+-- Trial 21 overseen by ref3 + ref4 + ref5
+-- Trial 22 overseen by ref2 + ref4 + ref5 (aquatics + field mix)
+-- Trial 23 overseen by ref6 + ref7
+-- Trial 24 overseen by all new officials (103–106)
+-- Trial 25 overseen by ref1 + ref2 + ref3 + ref4 + ref5 + ref6 + ref7
+INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
+VALUES
+    -- Trial 20: two officials
+    (100, 20), (103, 20),
+    -- Trial 21: three officials
+    (102, 21), (103, 21), (104, 21),
+    -- Trial 22: three officials
+    (101, 22), (104, 22), (105, 22),
+    -- Trial 23: two officials
+    (105, 23), (106, 23),
+    -- Trial 24: four officials
+    (103, 24), (104, 24), (105, 24), (106, 24),
+    -- Trial 25: five officials
+    (100, 25), (101, 25), (102, 25), (103, 25), (106, 25);
+
+-- ============================ 
+-- PARTICIPATION — multiple athletes per trial
+-- ============================
+-- Note: UNIQUE(ATHLETE_ID, DATE) means each athlete only once per calendar day.
+-- Athletes assigned to days they aren't already booked.
+INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE)
+VALUES
+    -- Trial 20 (2024-03-10): athletes 1, 4, 6
+    (1, 20, '2024-03-10', 'completed', TRUE,  'Personal best — dominated the bend'),
+    (4, 20, '2024-03-10', 'completed', FALSE, 'Strong start, faded in final 100m'),
+    (6, 20, '2024-03-10', 'completed', FALSE, 'Consistent pace, narrowly missed podium'),
+
+    -- Trial 21 (2024-03-11): athletes 5, 7
+    (5, 21, '2024-03-11', 'scheduled', FALSE,  'Record throw in shot put'),
+    (7, 21, '2024-03-11', 'scheduled', FALSE, 'Solid discus performance'),
+
+    -- Trial 22 (2024-03-12): athletes 2, 8
+    (2, 22, '2024-03-12', 'scheduled', FALSE,  'First in butterfly leg'),
+    (8, 22, '2024-03-12', 'scheduled', FALSE, 'Kayak sprint segment strong'),
+
+    -- Trial 23 (2024-03-10): athlete 9 (different trial same day as 1/4/6 — allowed, different athlete)
+    (9, 23, '2024-03-10', 'completed', TRUE,  'Dominant pin in second round'),
+
+    -- Trial 24 (2024-03-13): athletes 3, 5, 7, 9
+    (3, 24, '2024-03-13', 'completed', FALSE, 'Competed outside primary discipline'),
+    (5, 24, '2024-03-13', 'completed', FALSE, 'Second attempt disqualified'),
+    (7, 24, '2024-03-13', 'completed', TRUE,  'Cycling leg won the invitational'),
+    (9, 24, '2024-03-13', 'completed', FALSE, 'Strong but outpointed'),
+
+    -- Trial 25 (2024-03-14): athlete 6
+    (6, 25, '2024-03-14', 'completed', TRUE,  'Showcase winner — flawless run');
+
+-- ============================ 
+-- MEDICAL PACKAGES for new professionals (5, 7, 9)
+-- Each must have 1–5 packages
+-- ============================
+INSERT INTO PROFESSIONAL_MEDICAL_SELECTION (ATHLETE_ID, PACKAGE_ID)
+VALUES
+    (5, 2), (5, 4), (5, 5),         -- Ethan: 3 packages
+    (7, 1), (7, 3), (7, 5), (7, 6), -- George: 4 packages
+    (9, 1), (9, 2);                  -- Ivan: 2 packages
+
+-- ============================ 
+-- ATHLETE IMAGES
+-- ============================
+INSERT INTO ATHLETE_IMAGES (ATHLETE_ID, IMAGE_URL)
+VALUES
+    (4, 'http://example.com/diana1.jpg'),
+    (5, 'http://example.com/ethan1.jpg'),
+    (6, 'http://example.com/fiona1.jpg'),
+    (7, 'http://example.com/george1.jpg'),
+    (8, 'http://example.com/hannah1.jpg'),
+    (9, 'http://example.com/ivan1.jpg');
+
+-- ============================ 
+-- EQUIPMENT
+-- ============================
+INSERT INTO EQUIPMENT (AID, MANUFACTURER, CONDITION_STATUS, NAME, MODEL, YEAR)
+VALUES
+    (4, 'Adidas',      'excellent', 'Jumping Spikes',  'Adizero',    '2023-01-01'),
+    (5, 'Nike',        'good',      'Shot Put Glove',  'PowerGrip',  '2022-01-01'),
+    (6, 'Asics',       'very good', 'Marathon Shoes',  'Gel-Nimbus', '2023-01-01'),
+    (7, 'Trek',        'excellent', 'Road Bike',       'Madone SL',  '2023-01-01'),
+    (8, 'Prijon',      'fair',      'Kayak Paddle',    'Capri',      '2021-01-01'),
+    (9, 'Brute Force', 'good',      'Wrestling Shoes', 'Takedown',   '2022-01-01');
+
+-- ============================ 
+-- SPONSORSHIP PAYMENTS
+-- ============================
+INSERT INTO SPONSORSHIP_PAYMENT (ATHLETE_ID, AMOUNT, PAYMENT_DATE, PAYMENT_TYPE)
+VALUES
+    (4, 1500, '2024-04-01', 'Wire'),
+    (5, 3000, '2024-04-01', 'Credit'),
+    (6, 1200, '2024-04-01', 'Check'),
+    (7, 2800, '2024-04-01', 'Wire'),
+    (8, 1600, '2024-04-01', 'Credit'),
+    (9, 2200, '2024-04-01', 'Check');
 
 END;
 

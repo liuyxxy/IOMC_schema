@@ -103,7 +103,10 @@ def getAthleteTrialsSummary():
         COALESCE(SUM(DISTINCT sp.amount), 0)
             AS total_sponsorship,
 
-        MAX(t.trial_date) AS last_trial_date
+        COALESCE(TO_CHAR(MAX(CASE
+            WHEN part.status = 'completed'
+            THEN t.trial_date
+        END), 'DD-MM-YYYY'), 'N/A') AS last_trial_date
 
     FROM athlete a
 
