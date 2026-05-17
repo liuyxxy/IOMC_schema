@@ -368,7 +368,8 @@ BEGIN
             a.FIRSTNAME,
             a.LASTNAME,
             p.IS_WINNER,
-            p.PERFORMANCE_NOTE
+            p.PERFORMANCE_NOTE,
+			a.USERNAME
         ORDER BY t.TRIAL_ID;
 
     ELSE
@@ -410,6 +411,7 @@ BEGIN
             a.LASTNAME,
             p.IS_WINNER,
             p.PERFORMANCE_NOTE
+			a.USERNAME
         ORDER BY 
             CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
             t.TRIAL_DATE ASC,
