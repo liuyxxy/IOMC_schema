@@ -135,8 +135,8 @@ def getAthleteTrialsSummary():
         p2.athlete_id
 
     ORDER BY
-        a.lastname,
-        a.firstname;
+        a.lastname ASC,
+        a.firstname ASC;
     """
 
     cursor.execute(query)
