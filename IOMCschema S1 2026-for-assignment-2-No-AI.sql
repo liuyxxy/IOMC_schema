@@ -352,8 +352,8 @@ BEGIN
 			(a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
 			a.USERNAME::VARCHAR,
 			CASE WHEN p.IS_WINNER THEN 'Yes' ELSE 'No' END,
-			COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT,
-			COALESCE(MIN(o.USERNAME), 'N/A')::VARCHAR,
+			COALESCE(o.NAME, 'N/A')::TEXT,
+			COALESCE(o.USERNAME, 'N/A')::VARCHAR,
 			COALESCE(NULLIF(p.PERFORMANCE_NOTE, ''), 'N/A')::TEXT
         FROM TRIALS t
         JOIN PARTICIPATION p ON t.TRIAL_ID = p.TRIAL_ID
@@ -361,15 +361,6 @@ BEGIN
         LEFT JOIN OVERSEES ov ON t.TRIAL_ID = ov.TRIAL_ID
         LEFT JOIN OFFICIAL o ON ov.OFFICIAL_ID = o.OFFICIAL_ID
         WHERE LOWER(a.USERNAME) = LOWER(p_keyword)
-        GROUP BY
-            t.TRIAL_ID,
-            t.TRIAL_NAME,
-            t.TRIAL_DATE,
-            a.FIRSTNAME,
-            a.LASTNAME,
-            p.IS_WINNER,
-            p.PERFORMANCE_NOTE,
-			a.USERNAME
         ORDER BY t.TRIAL_ID;
 
     ELSE
@@ -384,8 +375,8 @@ BEGIN
 			(a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
 			a.USERNAME::VARCHAR,
 			CASE WHEN p.IS_WINNER = TRUE THEN 'Yes'::TEXT ELSE 'No'::TEXT END,
-			COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT,
-			COALESCE(MIN(o.USERNAME), 'N/A')::VARCHAR,
+			COALESCE(o.NAME, 'N/A')::TEXT,
+			COALESCE(o.USERNAME, 'N/A')::VARCHAR,
 			COALESCE(NULLIF(p.PERFORMANCE_NOTE, ''), 'N/A')::TEXT
         FROM TRIALS t
         JOIN PARTICIPATION p ON t.TRIAL_ID = p.TRIAL_ID
@@ -403,15 +394,6 @@ BEGIN
             p.STATUS = 'completed' 
             AND t.TRIAL_DATE < CURRENT_DATE - INTERVAL '3 years'
         )
-		GROUP BY
-            t.TRIAL_ID,
-            t.TRIAL_NAME,
-            t.TRIAL_DATE,
-            a.FIRSTNAME,
-            a.LASTNAME,
-            p.IS_WINNER,
-            p.PERFORMANCE_NOTE,
-			a.USERNAME
         ORDER BY 
             CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
             t.TRIAL_DATE ASC,
