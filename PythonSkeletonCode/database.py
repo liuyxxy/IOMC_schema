@@ -184,9 +184,11 @@ def findTrials(keyword, search_by_username=False):
                 'trial_name': row[1],
                 'trial_date': row[2],
                 'athlete': row[3],
-                'is_winner': row[4],
-                'official': row[5],
-                'performance_note': row[6]
+                'athlete_username': row[4],
+                'is_winner': row[5],
+                'official': row[6],
+                'official_username': row[7],
+                'performance_note': row[8]
             })
         
         curs.close()

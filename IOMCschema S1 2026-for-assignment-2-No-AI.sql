@@ -328,13 +328,15 @@ CREATE OR REPLACE FUNCTION FindTrials(
     p_search_by_username BOOLEAN DEFAULT FALSE
 )
 RETURNS TABLE (
-    trial_id          INT,
-    trial_name        VARCHAR,
-    trial_date        TEXT,
-    athlete           TEXT,
-    is_winner         TEXT,
-    official          TEXT,
-    performance_note  TEXT
+    trial_id           INT,
+    trial_name         VARCHAR,
+    trial_date         TEXT,
+    athlete            TEXT,
+    athlete_username   VARCHAR,
+    is_winner          TEXT,
+    official           TEXT,
+    official_username  VARCHAR,
+    performance_note   TEXT
 )
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -345,22 +347,20 @@ BEGIN
         RETURN QUERY
         SELECT 
             t.TRIAL_ID,
-            t.TRIAL_NAME::VARCHAR,
-            TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY')::TEXT,
-            (a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
-            CASE WHEN p.IS_WINNER THEN 'Yes' ELSE 'No' END AS is_winner,
-            COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT AS official,
-            COALESCE(p.PERFORMANCE_NOTE, 'N/A')::TEXT
+			t.TRIAL_NAME::VARCHAR,
+			TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY')::TEXT,
+			(a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
+			a.USERNAME::VARCHAR,
+			CASE WHEN p.IS_WINNER THEN 'Yes' ELSE 'No' END,
+			COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT,
+			COALESCE(MIN(o.USERNAME), 'N/A')::VARCHAR,
+			COALESCE(p.PERFORMANCE_NOTE, 'N/A')::TEXT
         FROM TRIALS t
         JOIN PARTICIPATION p ON t.TRIAL_ID = p.TRIAL_ID
         JOIN ATHLETE a ON p.ATHLETE_ID = a.ATHLETE_ID
         LEFT JOIN OVERSEES ov ON t.TRIAL_ID = ov.TRIAL_ID
         LEFT JOIN OFFICIAL o ON ov.OFFICIAL_ID = o.OFFICIAL_ID
         WHERE LOWER(a.USERNAME) = LOWER(p_keyword)
-        AND NOT (
-            p.STATUS = 'completed'
-            AND t.TRIAL_DATE < CURRENT_DATE - INTERVAL '3 years'
-        )
         GROUP BY
             t.TRIAL_ID,
             t.TRIAL_NAME,
@@ -369,10 +369,7 @@ BEGIN
             a.LASTNAME,
             p.IS_WINNER,
             p.PERFORMANCE_NOTE
-        ORDER BY
-            CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
-            t.TRIAL_DATE ASC,
-            t.TRIAL_ID ASC;
+        ORDER BY t.TRIAL_ID;
 
     ELSE
         -- General search across multiple fields
@@ -382,11 +379,13 @@ BEGIN
         SELECT 
             t.TRIAL_ID,
             t.TRIAL_NAME::VARCHAR,
-            TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY')::TEXT,
-            (a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
-            CASE WHEN p.IS_WINNER = TRUE THEN 'Yes'::TEXT ELSE 'No'::TEXT END,
-            COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT AS official,
-            COALESCE(p.PERFORMANCE_NOTE, 'N/A')::TEXT
+			TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY')::TEXT,
+			(a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
+			a.USERNAME::VARCHAR,
+			CASE WHEN p.IS_WINNER = TRUE THEN 'Yes'::TEXT ELSE 'No'::TEXT END,
+			COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT,
+			COALESCE(MIN(o.USERNAME), 'N/A')::VARCHAR,
+			COALESCE(p.PERFORMANCE_NOTE, 'N/A')::TEXT
         FROM TRIALS t
         JOIN PARTICIPATION p ON t.TRIAL_ID = p.TRIAL_ID
         JOIN ATHLETE a ON p.ATHLETE_ID = a.ATHLETE_ID
