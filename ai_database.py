@@ -94,7 +94,39 @@ def getAthleteTrialsSummary():
         - Perform a case-insensitive search by athlete username only.
 """
 def findTrials(keyword, search_by_username=False):
-    return None
+    try:
+        conn = openConnection()
+        curs = conn.cursor()
+        
+        curs.execute('SELECT * FROM FindTrials(%s, %s)', 
+                     [keyword, search_by_username])
+        
+        rows = curs.fetchall()
+        
+        # Convert to list of dictionaries for template rendering
+        results = []
+        for row in rows:
+            results.append({
+                'trial_id': row[0],
+                'trial_name': row[1],
+                'trial_date': row[2],
+                'athlete': row[3],
+                'is_winner': row[4],
+                'official': row[5],
+                'performance_note': row[6]
+            })
+        
+        curs.close()
+        conn.close()
+        return results
+        
+    except psycopg2.Error as e:
+        print("Problem finding trials in database:")
+        print(e.pgerror)
+        print(e.pgcode)
+        if 'conn' in locals() and conn is not None:
+            conn.close()
+        return None
     
 """
     Adds a new trial participation record to the database.
