@@ -410,7 +410,7 @@ BEGIN
             a.FIRSTNAME,
             a.LASTNAME,
             p.IS_WINNER,
-            p.PERFORMANCE_NOTE
+            p.PERFORMANCE_NOTE,
 			a.USERNAME
         ORDER BY 
             CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
@@ -529,14 +529,14 @@ BEGIN
     END IF;
 
 	-- if the official is not overseeing the trial, add them
-	SELECT 1 FROM OVERSEES WHERE OFFICIAL_ID = v_official_id AND TRIAL_ID = p_trial_id;
-
-	IF NOT FOUND THEN 
-		INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
+	IF NOT EXISTS (
+        SELECT 1 FROM OVERSEES WHERE OFFICIAL_ID = v_official_id AND TRIAL_ID = p_trial_id
+    ) THEN
+        INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
 		VALUES (
 			v_official_id, p_trial_id
 		);
-	END IF;
+    END IF;
 
 	-- Update the participation
 	UPDATE PARTICIPATION
