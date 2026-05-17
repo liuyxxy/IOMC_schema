@@ -395,7 +395,7 @@ BEGIN
             AND t.TRIAL_DATE < CURRENT_DATE - INTERVAL '3 years'
         )
         ORDER BY 
-            CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
+            CASE WHEN p.STATUS = 'scheduled' THEN 0 ELSE 1 END,
             t.TRIAL_DATE ASC,
             t.TRIAL_NAME ASC;
     END IF;
