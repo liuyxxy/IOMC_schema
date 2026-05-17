@@ -720,6 +720,228 @@ VALUES
 
 END;
 
+-- ============================================================
+-- EXTRA POPULATION DATA
+-- ============================================================
+
+BEGIN;
+
+-- ============================================================
+-- ADDITIONAL OFFICIALS (need to oversee at least one trial)
+-- ============================================================
+INSERT INTO OFFICIAL (OFFICIAL_ID, USERNAME, PASSWORD, NAME, EMAIL, MOBILE, SPECIALTY, PERFORMANCE)
+VALUES
+    (103, 'ref4', 'pass4', 'Ref Four',  'ref4@example.com', '0400000004', 'Track',    'Good'),
+    (104, 'ref5', 'pass5', 'Ref Five',  'ref5@example.com', '0400000005', 'Cycling',  'Excellent'),
+    (105, 'ref6', 'pass6', 'Ref Six',   'ref6@example.com', '0400000006', 'Track',    'Very Good'),
+    (106, 'ref7', 'pass7', 'Ref Seven', 'ref7@example.com', '0400000007', 'Boxing',   'Good');
+
+-- ============================================================
+-- ADDITIONAL ATHLETES (with travel stipends inserted first)
+-- ============================================================
+
+INSERT INTO ATHLETE (ATHLETE_ID, USERNAME, FIRSTNAME, LASTNAME, DOB, HEIGHT, WEIGHT, NATIONALITY, EMAIL, PASSPORT_NUMBER, MOBILE_NUMBER, TSDATE, BIO)
+VALUES
+    (4,  'DJ',  'Diana',   'Jumper',   '2000-06-15', 168.00, 58.00,  'Australia',    'diana@example.com',  10004, 410000004, '2024-01-15', 'Long jumper'),
+    (5,  'EL',  'Ethan',   'Lifter',   '1997-11-03', 182.00, 95.00,  'Canada',       'ethan@example.com',  10005, 410000005, '2024-01-15', 'Powerlifter'),
+    (6,  'FC',  'Fatima',  'Cyclist',  '1993-07-22', 165.00, 62.00,  'Kenya',        'fatima@example.com', 10006, 410000006, '2024-01-15', 'Road cyclist'),
+    (7,  'GH',  'George',  'Hurdles',  '2001-03-08', 180.00, 74.00,  'UK',           'george@example.com', 10007, 410000007, '2024-01-15', 'Hurdler'),
+    (8,  'HT',  'Hana',    'Thrower',  '1999-08-17', 172.00, 70.00,  'Japan',        'hana@example.com',   10008, 410000008, '2024-01-15', 'Shot putter'),
+    (9,  'IR',  'Ivan',    'Rower',    '1996-12-25', 190.00, 88.00,  'Russia',       'ivan@example.com',   10009, 410000009, '2024-01-15', 'Single sculls rower'),
+    (10, 'JD',  'Jess',    'Diver',    '2002-05-30', 160.00, 55.00,  'Australia',    'jess@example.com',   10010, 410000010, '2024-01-15', 'Platform diver');
+
+-- Travel stipends first (deferred FK: TSDATE must exist in TRAVEL_STIPEND)
+INSERT INTO TRAVEL_STIPEND (ATHLETE_ID, BASE_AMOUNT, BONUS, DATE)
+VALUES
+    (4,  700,  100, '2024-01-15'),
+    (5,  450,   25, '2024-01-15'),
+    (6,  800,  200, '2024-01-15'),
+    (7,  520,   80, '2024-01-15'),
+    (8,  610,   90, '2024-01-15'),
+    (9,  480,   40, '2024-01-15'),
+    (10, 750,  150, '2024-01-15');
+
+-- ISA: disjoint — some Amateur, some Professional (no overlap)
+INSERT INTO AMATEUR (ATHLETE_ID, TRAINING_CLUB, CLUB_LOCATION)
+VALUES
+    (4,  'Melbourne Athletics Club', 'Melbourne'),
+    (7,  'London Harriers',          'London'),
+    (10, 'Brisbane Diving Club',     'Brisbane');
+
+INSERT INTO PROFESSIONAL (ATHLETE_ID)
+VALUES
+    (5),
+    (6),
+    (8),
+    (9);
+
+-- Medical packages for new professionals (1–5 each, enforced by trigger/check)
+INSERT INTO MEDICAL_PACKAGE (PACKAGE_ID, PACKAGE_NAME, DESCRIPTION)
+VALUES
+    (7, 'Hydration Protocol',   'Electrolyte and hydration management for endurance athletes.'),
+    (8, 'Mental Performance',   'Sports psychology sessions targeting focus, resilience, and race-day anxiety.');
+
+INSERT INTO PROFESSIONAL_MEDICAL_SELECTION (ATHLETE_ID, PACKAGE_ID)
+VALUES
+    (5, 1),                   -- Ethan: 1 package (minimum allowed)
+    (6, 2), (6, 5), (6, 7),  -- Fatima: 3 packages
+	(9, 2), (9, 7),           -- Ivan: 2 packages
+    (8, 1), (8, 3), (8, 4), (8, 6), (8, 8);  -- Hana: 5 packages (maximum allowed)
+
+-- ============================================================
+-- ADDITIONAL TRIALS
+-- Scenario coverage:
+--   A) Multiple trials for one athlete (Alice: trials 10, 13, 14)
+--   B) Trial with multiple athletes (trial 13: Alice + Diana + George)
+--   C) Trial with multiple officials (trial 13: ref1 + ref4 + ref5)
+--   D) Officials overseeing multiple trials (ref1: 10 + 13; ref4: 13 + 15)
+-- ============================================================
+INSERT INTO TRIALS (TRIAL_ID, TRIAL_NAME, TRIAL_DATE, TRIAL_TIME, PERFORMANCE_DATA)
+VALUES
+    -- Multi-athlete, multi-official sprint event
+    (13, '200m Sprint Final',      '2024-03-10', '09:00:00', '200m sprint final'),
+
+    -- Alice's second trial (different day — one trial per athlete per day)
+    (14, 'Long Jump Qualifier',    '2024-03-11', '11:00:00', 'Long jump qualifying round'),
+
+    -- Cycling time trial — single athlete, single official
+    (15, 'Cycling Time Trial',     '2024-03-12', '08:00:00', 'Cycling TT 40km'),
+
+    -- Shot put open — Hana + Ivan (different disciplines, same event day)
+    (16, 'Shot Put Open',          '2024-03-13', '13:00:00', 'Shot put open heat'),
+
+    -- Rowing heat — Ivan's second trial
+    (17, 'Rowing 1000m Heat',      '2024-03-15', '07:30:00', 'Rowing 1000m'),
+
+    -- Boxing rematch — Carlos's second trial (he lost trial 12)
+    (18, 'Boxing Semi-Final',      '2024-03-14', '16:00:00', 'Boxing semi-final bout'),
+
+    -- Diving final — Jess's only trial (completed, per requirement)
+    (19, 'Platform Diving Final',  '2024-03-16', '10:00:00', 'Platform diving 10m'),
+
+    -- Future scheduled trial — tests that future trials are excluded from old-record pruning
+    (20, '100m Sprint Heats',      '2026-08-01', '09:00:00', 'Upcoming Olympic heats'),
+
+    -- EDGE CASE: Trial on the same date as an existing trial for a different athlete
+    -- (tests UNIQUE (ATHLETE_ID, DATE) — each athlete can only have one trial per day)
+    (21, 'Powerlifting Qualifier', '2024-02-01', '15:00:00', 'Powerlifting qualifying total');
+    -- Note: trial 21 is on 2024-02-01, same as trial 10 (Alice). Ethan participates here — valid.
+    -- Alice cannot also participate in trial 21 (same day as trial 10) — that would be caught.
+
+-- ============================================================
+-- OVERSEES — officials assigned to trials
+-- ref1 oversees: 10 (existing), 13, 20
+-- ref4 oversees: 13, 15
+-- ref5 oversees: 13        <-- three officials for trial 13
+-- ref2 oversees: 11 (existing), 17
+-- ref3 oversees: 12 (existing), 18
+-- ref6 oversees: 16, 19
+-- ref7 oversees: 14, 21
+-- ============================================================
+INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
+VALUES
+    (100, 13),  -- ref1 co-officiates the 200m Sprint Final
+    (104, 13),  -- ref4 co-officiates
+    (105, 13),  -- ref5 co-officiates  → trial 13 has 3 officials
+    (104, 15),  -- ref4 oversees Cycling TT
+    (101, 17),  -- ref2 oversees Rowing heat
+    (102, 18),  -- ref3 oversees Boxing Semi
+    (106, 16),  -- ref6 oversees Shot Put
+    (106, 19),  -- ref6 oversees Diving Final
+    (103, 14),  -- ref4 oversees Long Jump
+    (103, 21),  -- ref7 oversees Powerlifting
+    (100, 20);  -- ref1 oversees upcoming future trial
+
+-- ============================================================
+-- PARTICIPATION
+-- ============================================================
+INSERT INTO PARTICIPATION (ATHLETE_ID, TRIAL_ID, DATE, STATUS, IS_WINNER, PERFORMANCE_NOTE)
+VALUES
+    -- Trial 13: 200m Sprint Final — 3 athletes, Alice wins
+    (1,  13, '2024-03-10', 'completed', TRUE,  'Personal best, dominant lead from the gun'),
+    (4,  13, '2024-03-10', 'completed', FALSE, 'Strong second place, slight hamstring tightness'),
+    (7,  13, '2024-03-10', 'completed', FALSE, 'Finished third, clipped a hurdle on exit'),
+
+    -- Trial 14: Long Jump — Alice's second trial on a different day
+    (1,  14, '2024-03-11', 'completed', FALSE, 'Fouled on best attempt, qualified on second'),
+
+    -- Trial 15: Cycling TT — Fatima only
+    (6,  15, '2024-03-12', 'completed', TRUE,  'Fastest time of the day by 45 seconds'),
+
+    -- Trial 16: Shot Put — Hana and Ivan compete together
+    (8,  16, '2024-03-13', 'completed', TRUE,  'New personal record, 18.4m throw'),
+    (9,  16, '2024-03-13', 'completed', FALSE, 'Solid effort, 17.1m — wind affected'),
+
+    -- Trial 17: Rowing — Ivan's second trial
+    (9,  17, '2024-03-15', 'completed', TRUE,  'Wire-to-wire lead, smooth stroke rate'),
+
+    -- Trial 18: Boxing Semi-Final — Carlos's second trial
+    (3,  18, '2024-03-14', 'completed', TRUE,  'Won by split decision after three rounds'),
+
+    -- Trial 19: Diving Final — Jess's only trial
+    (10, 19, '2024-03-16', 'completed', TRUE,  'Near-perfect entry, 9.5 average from judges'),
+
+    -- Trial 20: Future scheduled trial — Alice and George
+    -- Status 'scheduled', is_winner = FALSE (no result yet), performance_note NULL
+    (1,  20, '2026-08-01', 'scheduled', FALSE, NULL),
+    (7,  20, '2026-08-01', 'scheduled', FALSE, NULL),
+
+    -- Trial 21: Powerlifting Qualifier — Ethan only
+    -- Same calendar date as trial 10 (Alice's trial) — valid because Ethan wasn't in trial 10
+    (5,  21, '2024-02-01', 'completed', TRUE,  'Clean total, no failed attempts');
+
+-- ============================================================
+-- ATHLETE IMAGES (new athletes)
+-- ============================================================
+INSERT INTO ATHLETE_IMAGES (ATHLETE_ID, IMAGE_URL)
+VALUES
+    (4,  'http://example.com/diana1.jpg'),
+    (5,  'http://example.com/ethan1.jpg'),
+    (6,  'http://example.com/fatima1.jpg'),
+    (7,  'http://example.com/george1.jpg'),
+    (8,  'http://example.com/hana1.jpg'),
+    (9,  'http://example.com/ivan1.jpg'),
+    (10, 'http://example.com/jess1.jpg'),
+    -- Edge case: athlete with multiple images
+    (1,  'http://example.com/alice2.jpg'),
+    (6,  'http://example.com/fatima2.jpg'),
+    (6,  'http://example.com/fatima3.jpg');
+
+-- ============================================================
+-- EQUIPMENT (new athletes)
+-- ============================================================
+INSERT INTO EQUIPMENT (AID, MANUFACTURER, CONDITION_STATUS, NAME, MODEL, YEAR)
+VALUES
+    (4,  'Adidas',  'excellent', 'Jumping Spikes',   'Adizero',    '2023-01-01'),
+    (5,  'Eleiko',  'very good', 'Barbell',          'IWF Competition', '2022-01-01'),
+    (6,  'Trek',    'good',      'Road Bike',        'Emonda SLR', '2023-01-01'),
+    (7,  'Nike',    'good',      'Hurdle Spikes',    'Rival D 10', '2021-01-01'),
+    (8,  'Nishi',   'excellent', 'Shot Put Ball',    '4kg Steel',  '2022-01-01'),
+    (9,  'Concept2','very good', 'Rowing Oar',       'Macon Blade','2020-01-01'),
+    (10, 'Arena',   'excellent', 'Swim Suit',        'Carbon Air',  '2023-01-01'),
+    -- Edge case: same athlete, two different pieces of equipment
+    (5,  'Rehband', 'fair',      'Knee Sleeve',      'RX Series',  '2021-01-01');
+
+-- ============================================================
+-- SPONSORSHIP PAYMENTS
+-- Edge case: same athlete, multiple payments (different dates)
+-- ============================================================
+INSERT INTO SPONSORSHIP_PAYMENT (ATHLETE_ID, AMOUNT, PAYMENT_DATE, PAYMENT_TYPE)
+VALUES
+    (4,  1500, '2024-04-01', 'Wire'),
+    (5,  3000, '2024-04-01', 'Credit'),
+    (6,  5000, '2024-04-01', 'Wire'),
+    (7,   800, '2024-04-01', 'Check'),
+    (8,  2200, '2024-04-01', 'Wire'),
+    (9,  1900, '2024-04-01', 'Credit'),
+    (10,  950, '2024-04-01', 'Check'),
+    -- Edge case: Alice receives a second payment on a different date
+    (1,  2500, '2024-06-01', 'Wire'),
+    -- Edge case: zero-bonus sponsorship
+    (5,     0, '2024-06-15', 'Check');
+
+END;
+
 -- 1. BREAK IsA TOTAL PARTICIPATION -- Athlete inserted but NOT added to Amateur or Professional ------------------------------------------------------------ 
 BEGIN;
 
