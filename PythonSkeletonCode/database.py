@@ -43,123 +43,137 @@ def openConnection():
     Checks the login credentials for an official user
 """
 def checkLogin(login, password):
-    conn = openConnection()
-    cursor = conn.cursor()
+    try:
+        conn = openConnection()
+        cursor = conn.cursor()
 
-    cursor.execute("""
-        SELECT *
-        FROM OFFICIAL
-        WHERE LOWER(username) = LOWER(%s)
-        AND password = %s
-    """, (login, password))
+        cursor.execute("""
+            SELECT *
+            FROM OFFICIAL
+            WHERE LOWER(username) = LOWER(%s)
+            AND password = %s
+        """, (login, password))
 
-    result = cursor.fetchone()
+        result = cursor.fetchone()
 
-    cursor.close()
-    conn.close()
+        cursor.close()
+        conn.close()
 
-    return result
+        return result
+    except psycopg2.Error as e:
+        print("error logging in:")
+        print(e.pgerror)
+        print(e.pgcode)
+        if 'conn' in locals() and conn is not None:
+            conn.close()
 """
     Retrieves a summary of each athlete's trials, including scheduled and completed trials, wins, equipment, sponsorship, and most recent trial date.
 """
 def getAthleteTrialsSummary():
-    conn = openConnection()
-    cursor = conn.cursor()
+    try:
+        conn = openConnection()
+        cursor = conn.cursor()
 
-    query = """
-    SELECT
-        a.athlete_id,
-        a.username,
-        a.firstname,
-        a.lastname,
-        a.nationality,
+        query = """
+        SELECT
+            a.athlete_id,
+            a.username,
+            a.firstname,
+            a.lastname,
+            a.nationality,
 
-        CASE
-            WHEN p2.athlete_id IS NOT NULL
-                THEN 'Professional'
-            ELSE 'Amateur'
-        END AS athlete_type,
+            CASE
+                WHEN p2.athlete_id IS NOT NULL
+                    THEN 'Professional'
+                ELSE 'Amateur'
+            END AS athlete_type,
 
-        COUNT(DISTINCT CASE
-            WHEN part.status = 'scheduled'
-            THEN t.trial_id
-        END) AS trials_scheduled,
+            COUNT(DISTINCT CASE
+                WHEN part.status = 'scheduled'
+                THEN t.trial_id
+            END) AS trials_scheduled,
 
-        COUNT(DISTINCT CASE
-            WHEN part.status = 'completed'
-            THEN t.trial_id
-        END) AS trials_completed,
+            COUNT(DISTINCT CASE
+                WHEN part.status = 'completed'
+                THEN t.trial_id
+            END) AS trials_completed,
 
-        COUNT(DISTINCT CASE
-            WHEN part.is_winner = TRUE
-            THEN t.trial_id
-        END) AS wins,
+            COUNT(DISTINCT CASE
+                WHEN part.is_winner = TRUE
+                THEN t.trial_id
+            END) AS wins,
 
-        COUNT(DISTINCT CASE
-            WHEN e.condition_status IN
-                ('good', 'very good', 'excellent')
-            THEN e.name
-        END) AS eligible_equipment,
+            COUNT(DISTINCT CASE
+                WHEN e.condition_status IN
+                    ('good', 'very good', 'excellent')
+                THEN e.name
+            END) AS eligible_equipment,
 
-        COALESCE(SUM(DISTINCT sp.amount), 0)
-            AS total_sponsorship,
+            COALESCE(SUM(DISTINCT sp.amount), 0)
+                AS total_sponsorship,
 
-        COALESCE(TO_CHAR(MAX(CASE
-            WHEN part.status = 'completed'
-            THEN t.trial_date
-        END), 'DD-MM-YYYY'), 'N/A') AS last_trial_date
+            COALESCE(TO_CHAR(MAX(CASE
+                WHEN part.status = 'completed'
+                THEN t.trial_date
+            END), 'DD-MM-YYYY'), 'N/A') AS last_trial_date
 
-    FROM athlete a
+        FROM athlete a
 
-    LEFT JOIN participation part
-        ON a.athlete_id = part.athlete_id
+        LEFT JOIN participation part
+            ON a.athlete_id = part.athlete_id
 
-    LEFT JOIN trials t
-        ON part.trial_id = t.trial_id
+        LEFT JOIN trials t
+            ON part.trial_id = t.trial_id
 
-    LEFT JOIN professional p2
-        ON a.athlete_id = p2.athlete_id
+        LEFT JOIN professional p2
+            ON a.athlete_id = p2.athlete_id
 
-    LEFT JOIN equipment e
-        ON a.athlete_id = e.aid
+        LEFT JOIN equipment e
+            ON a.athlete_id = e.aid
 
-    LEFT JOIN sponsorship_payment sp
-        ON a.athlete_id = sp.athlete_id
+        LEFT JOIN sponsorship_payment sp
+            ON a.athlete_id = sp.athlete_id
 
-    GROUP BY
-        a.athlete_id,
-        a.username,
-        a.firstname,
-        a.lastname,
-        a.nationality,
-        p2.athlete_id
+        GROUP BY
+            a.athlete_id,
+            a.username,
+            a.firstname,
+            a.lastname,
+            a.nationality,
+            p2.athlete_id
 
-    ORDER BY
-        a.lastname ASC,
-        a.firstname ASC;
-    """
+        ORDER BY
+            a.lastname ASC,
+            a.firstname ASC;
+        """
 
-    cursor.execute(query)
+        cursor.execute(query)
 
-    results = cursor.fetchall()
+        results = cursor.fetchall()
 
-    cursor.close()
-    conn.close()
+        cursor.close()
+        conn.close()
 
-    r = []
-    for row in results:
-        r.append({
-            'athlete_username': row[1].lower(),
-            'athlete_info': f"{row[2]} {row[3]}, {row[4]}, {row[5]}",
-            'trials_scheduled': row[6],
-            'trials_completed': row[7],
-            'trials_wins': row[8],
-            'equipment_count': row[9],
-            'sponsorship': row[10],
-            'last_trial_date': row[11]
-        })
+        r = []
+        for row in results:
+            r.append({
+                'athlete_username': row[1].lower(),
+                'athlete_info': f"{row[2]} {row[3]}, {row[4]}, {row[5]}",
+                'trials_scheduled': row[6],
+                'trials_completed': row[7],
+                'trials_wins': row[8],
+                'equipment_count': row[9],
+                'sponsorship': row[10],
+                'last_trial_date': row[11]
+            })
 
-    return r
+        return r
+    except psycopg2.Error as e:
+        print("error viewing summary:")
+        print(e.pgerror)
+        print(e.pgcode)
+        if 'conn' in locals() and conn is not None:
+            conn.close()
 
 """
     Search for trials.
@@ -235,6 +249,9 @@ def addTrialParticipation(athlete_username, trial_name, trial_date, official_use
         print("Problem adding trials to database:")
         print(e.pgerror)
         print(e.pgcode)
+        if 'conn' in locals() and conn is not None:
+            conn.rollback()
+            conn.close()
         return False
     
 """
@@ -261,4 +278,7 @@ def updateTrialParticipation(trial_id, athlete_username, is_winner, officials_up
         print("Problem updating trials to database:")
         print(e.pgerror)
         print(e.pgcode)
+        if 'conn' in locals() and conn is not None:
+            conn.rollback()
+            conn.close()
         return False
