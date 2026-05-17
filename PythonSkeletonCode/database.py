@@ -69,6 +69,7 @@ def getAthleteTrialsSummary():
     query = """
     SELECT
         a.athlete_id,
+        a.username,
         a.firstname,
         a.lastname,
         a.nationality,
@@ -127,6 +128,7 @@ def getAthleteTrialsSummary():
 
     GROUP BY
         a.athlete_id,
+        a.username,
         a.firstname,
         a.lastname,
         a.nationality,
@@ -143,19 +145,21 @@ def getAthleteTrialsSummary():
 
     cursor.close()
     conn.close()
-    
-    class AthleteSummary:
-        def __init__(self, row):
-            self.athlete_username = row[1].lower()  # used in the template's url_for
-            self.athlete_info     = f"{row[1]} {row[2]}"
-            self.trials_scheduled = row[5]
-            self.trials_completed = row[6]
-            self.trials_wins      = row[7]
-            self.equipment_count  = row[8]
-            self.sponsorship      = row[9]
-            self.last_trial_date  = row[10]
 
-    return [AthleteSummary(row) for row in results]
+    r = []
+    for row in results:
+        r.append({
+            'athlete_username': row[1].lower(),
+            'athlete_info': f"{row[2]} {row[3]}, {row[4]}, {row[5]}",
+            'trials_scheduled': row[6],
+            'trials_completed': row[7],
+            'trials_wins': row[8],
+            'equipment_count': row[9],
+            'sponsorship': row[10],
+            'last_trial_date': row[11]
+        })
+
+    return r
 
 """
     Search for trials.
