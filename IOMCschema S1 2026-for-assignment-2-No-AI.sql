@@ -322,6 +322,103 @@ CREATE CONSTRAINT TRIGGER TOTAL_DISJOINT_PARTICIPATION_ISA
 AFTER INSERT ON AMATEUR DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
 EXECUTE FUNCTION CHECK_ATHLETEISA ();
 
+-- FIND TRIALS
+CREATE OR REPLACE FUNCTION FindTrials(
+    p_keyword           VARCHAR,
+    p_search_by_username BOOLEAN DEFAULT FALSE
+)
+RETURNS TABLE (
+    trial_id          INT,
+    trial_name        VARCHAR,
+    trial_date        TEXT,
+    athlete           TEXT,
+    is_winner         TEXT,
+    official          TEXT,
+    performance_note  TEXT
+)
+LANGUAGE plpgsql AS $$
+DECLARE
+    v_search_term VARCHAR;
+BEGIN
+    IF p_search_by_username THEN
+        -- Search by athlete username only, order by trial_id
+        RETURN QUERY
+        SELECT 
+            t.TRIAL_ID,
+            t.TRIAL_NAME::VARCHAR,
+            TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY')::TEXT,
+            (a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
+            CASE WHEN p.IS_WINNER THEN 'Yes' ELSE 'No' END AS is_winner,
+            COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT AS official,
+            COALESCE(p.PERFORMANCE_NOTE, 'N/A')::TEXT
+        FROM TRIALS t
+        JOIN PARTICIPATION p ON t.TRIAL_ID = p.TRIAL_ID
+        JOIN ATHLETE a ON p.ATHLETE_ID = a.ATHLETE_ID
+        LEFT JOIN OVERSEES ov ON t.TRIAL_ID = ov.TRIAL_ID
+        LEFT JOIN OFFICIAL o ON ov.OFFICIAL_ID = o.OFFICIAL_ID
+        WHERE LOWER(a.USERNAME) = LOWER(p_keyword)
+        AND NOT (
+            p.STATUS = 'completed'
+            AND t.TRIAL_DATE < CURRENT_DATE - INTERVAL '3 years'
+        )
+        GROUP BY
+            t.TRIAL_ID,
+            t.TRIAL_NAME,
+            t.TRIAL_DATE,
+            a.FIRSTNAME,
+            a.LASTNAME,
+            p.IS_WINNER,
+            p.PERFORMANCE_NOTE
+        ORDER BY
+            CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
+            t.TRIAL_DATE ASC,
+            t.TRIAL_ID ASC;
+
+    ELSE
+        -- General search across multiple fields
+        v_search_term := '%' || LOWER(p_keyword) || '%';
+
+        RETURN QUERY
+        SELECT 
+            t.TRIAL_ID,
+            t.TRIAL_NAME::VARCHAR,
+            TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY')::TEXT,
+            (a.FIRSTNAME || ' ' || a.LASTNAME)::TEXT,
+            CASE WHEN p.IS_WINNER = TRUE THEN 'Yes'::TEXT ELSE 'No'::TEXT END,
+            COALESCE(STRING_AGG(DISTINCT o.NAME, ', '), 'N/A')::TEXT AS official,
+            COALESCE(p.PERFORMANCE_NOTE, 'N/A')::TEXT
+        FROM TRIALS t
+        JOIN PARTICIPATION p ON t.TRIAL_ID = p.TRIAL_ID
+        JOIN ATHLETE a ON p.ATHLETE_ID = a.ATHLETE_ID
+        LEFT JOIN OVERSEES ov ON t.TRIAL_ID = ov.TRIAL_ID
+        LEFT JOIN OFFICIAL o ON ov.OFFICIAL_ID = o.OFFICIAL_ID
+        WHERE (
+            LOWER(a.FIRSTNAME || ' ' || a.LASTNAME) LIKE v_search_term
+            OR LOWER(o.NAME) LIKE v_search_term
+            OR LOWER(t.TRIAL_NAME) LIKE v_search_term
+            OR TO_CHAR(t.TRIAL_DATE, 'DD-MM-YYYY') LIKE v_search_term
+            OR LOWER(COALESCE(p.PERFORMANCE_NOTE, '')) LIKE v_search_term
+        )
+        AND NOT (
+            p.STATUS = 'completed' 
+            AND t.TRIAL_DATE < CURRENT_DATE - INTERVAL '3 years'
+        )
+		GROUP BY
+            t.TRIAL_ID,
+            t.TRIAL_NAME,
+            t.TRIAL_DATE,
+            a.FIRSTNAME,
+            a.LASTNAME,
+            p.IS_WINNER,
+            p.PERFORMANCE_NOTE
+        ORDER BY 
+            CASE WHEN t.TRIAL_DATE >= CURRENT_DATE THEN 0 ELSE 1 END,
+            t.TRIAL_DATE ASC,
+            t.TRIAL_NAME ASC;
+    END IF;
+END;
+$$;
+
 -- adding a trial
 CREATE OR REPLACE PROCEDURE AddTrialParticipation(
     p_athlete_username VARCHAR,
