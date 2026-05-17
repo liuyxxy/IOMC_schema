@@ -430,6 +430,16 @@ BEGIN
         RAISE EXCEPTION 'Trial % already has a winner', p_trial_id;
     END IF;
 
+	-- if the official is not overseeing the trial, add them
+	SELECT 1 FROM OVERSEES WHERE OFFICIAL_ID = v_official_id AND TRIAL_ID = p_trial_id;
+
+	IF NOT FOUND THEN 
+		INSERT INTO OVERSEES (OFFICIAL_ID, TRIAL_ID)
+		VALUES (
+			v_official_id, p_trial_id
+		);
+	END IF;
+
 	-- Update the participation
 	UPDATE PARTICIPATION
 	SET IS_WINNER        = p_is_winner,
